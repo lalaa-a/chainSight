@@ -50,7 +50,7 @@ export function VerificationPanel({
         </div>
       </div>
 
-      <div className="grid gap-3 px-6 md:grid-cols-3">
+      <div className="grid gap-3 px-6 pb-5 md:grid-cols-3">
         {/* Hearsay: hollow, dashed */}
         <article className="rounded-xl border-[1.5px] border-dashed border-ink-3 p-3.5" aria-labelledby="col-claim">
           <h3 id="col-claim" className="text-[13.5px] font-bold text-ink">
