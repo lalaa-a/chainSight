@@ -1,0 +1,19 @@
+# Local browser-automation output (screenshots, snapshots)
+.playwright-mcp/
+
+# Dependencies and build output (web/ has its own .gitignore too)
+node_modules/
+
+# Python (server/, sdk/ in Round 3)
+__pycache__/
+*.py[cod]
+.venv/
+
+# Environment files: commit only examples
+.env
+.env.*
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
