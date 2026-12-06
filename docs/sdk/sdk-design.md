@@ -1,0 +1,332 @@
+# SDK design
+
+> **Status:** Draft for Round 2 · **Owner:** WS1
+
+Design for the Python SDK built in Phase 2. No SDK code exists yet. Everything marked **Proposed** is a choice made here, not settled elsewhere. Canonical inputs: [context-propagation.md](../architecture/context-propagation.md) (wire format), [domain-model.md](../architecture/domain-model.md) (names, enums), [findings-rules.md](../architecture/findings-rules.md) (scenarios S1–S7). Event wire schema and endpoints: [ingest-api.md](../api/ingest-api.md).
+
+Decisions this design implements: [ADR-0002](../decisions/0002-observe-and-verify-only-fail-open.md) (observe only, fail open), [ADR-0004](../decisions/0004-context-propagation-a2a-metadata-and-w3c-headers.md) (context), [ADR-0005](../decisions/0005-credential-fingerprints-keyed-hmac.md) (fingerprints), [ADR-0006](../decisions/0006-role-scoped-ingest-keys.md) (role keys), [ADR-0013](../decisions/0013-metadata-only-privacy-model.md) (metadata only), [ADR-0014](../decisions/0014-one-python-package-two-sdk-surfaces.md) (one package, two surfaces).
+
+## 1. Goals and non-goals
+
+| Goal | Non-goal |
+|---|---|
+| Two lines of setup per agent and per tool | Blocking, rewriting or authorizing any call |
+| Never send a credential, prompt, message part, tool argument or tool result | Validating JWT signatures |
+| Never raise into user code; never slow it noticeably | Issuing or proxying tokens |
+| Framework-free core; adapters on top | Capturing payloads for debugging |
+
+## 2. Package layout
+
+One distribution `chainsight`, two import surfaces ([ADR-0014](../decisions/0014-one-python-package-two-sdk-surfaces.md)). Python 3.11 or later.
+
+```text
+sdk/python/chainsight/
+├── __init__.py            # agent surface: init, instrument_a2a, start_run, step, claim, ...
+├── core/
+│   ├── context.py         # envelope, contextvars storage, W3C and A2A (de)serialisation
+│   ├── ids.py             # trace_id, hop_id, step_id, invocation_id, event_id (UUIDv7)
+│   ├── fingerprint.py     # HMAC-SHA256 fingerprints, principal_ref
+│   ├── jwt.py             # unverified payload decode, keeps scope/scp, aud, act, exp only
+│   ├── credential.py      # credential description, classification (context-propagation 7)
+│   ├── exporter.py        # bounded queue, batching, gzip, retry, drop counter
+│   └── config.py          # env + init() arguments, SDK config fetch
+├── agent/                 # run, hop, step, claim, exchange (surface behind chainsight.*)
+├── tool/                  # surface imported as chainsight.tool (alias cst)
+├── adapters/
+│   ├── a2a/               # client interceptor, executor wrapper, status-update mapping
+│   ├── http/              # httpx client with traceparent/baggage injection
+│   └── fastapi/           # ASGI middleware for the tool side
+└── py.typed
+```
+
+| Install | Gives |
+|---|---|
+| `pip install chainsight` | core, agent, tool, `adapters/http`, `adapters/fastapi` code paths that need only `httpx` and the ASGI interface |
+| `pip install "chainsight[a2a]"` | adds `a2a-sdk` (**pin the tested version range**) for `adapters/a2a` |
+| `pip install "chainsight[fastapi]"` | adds FastAPI/Starlette for `adapters/fastapi` |
+
+Imports: `import chainsight as cs` (agent), `import chainsight.tool as cst` (tool). Rule: `core` imports nothing from `agent`, `tool` or `adapters`; adapters import only `core` and their own framework.
+
+## 3. Public API (Proposed signatures)
+
+### 3.1 Agent surface
+
+| Call | Purpose | Events emitted |
+|---|---|---|
+| `cs.init(api_key, agent, ingest_url=None, *, disabled=None)` | Configure the process; fetch `GET /v1/sdk/config` (salt, limits) in the background | none |
+| `cs.instrument_a2a()` | Install the A2A client interceptor and the executor wrapper (§3.3) | `hop.sent`, `hop.received`, `claim.reported` |
+| `cs.start_run(principal=None, alias=None, entry_operation=None, label=None)` | Root agent only. Context manager; creates `trace_id` | `run.started` |
+| `cs.credential(value, scopes=None, kind="own")` | Wrap an opaque credential so the SDK knows its scopes; returns a handle that behaves as the string | none |
+| `cs.exchange(fn, subject_token, requested_scopes, *, method="rfc8693")` | Call the developer's exchange function, then record the result | `credential.exchanged` |
+| `cs.record_exchange(subject_token, requested_scopes, result_token, method="rfc8693")` | Record an exchange the developer already performed | `credential.exchanged` |
+| `with cs.step(tool, operation, resource_ref=None, idempotency_key=None) as s:` | One logical tool operation | `step.started`, `step.finished` per attempt |
+| `s.attempt()` | Context manager for each try inside a step; same `step_id`, `attempt` increments | `step.started`/`step.finished` |
+| `cs.claim(status, subject=..., reason_code=None, claimed_effects=[])` | What this agent says happened | `claim.reported` |
+| `cs.http_client(**httpx_kwargs)` | `httpx.Client`/`AsyncClient` subclass that injects `traceparent` and `baggage` | none (the step emits) |
+
+Argument rules:
+
+- `status` is a `ClaimStatus` string: `running`, `completed`, `failed`, `indeterminate`.
+- `subject` is `("run", None)`, `("hop", hop_id)` or `("step", step_id)`; inside a `step` block the default is the current step.
+- `claimed_effects` is a list of `{tool, operation, resource_ref}`.
+- `exchange(...)` takes the developer's own callable so ChainSight never touches the identity provider; it measures nothing but the token result.
+- `step` accepts `idempotency_key` as a **value the developer already sends** to the tool; the SDK forwards only a keyed fingerprint of it, never the raw key (Proposed).
+- `s.attempt()` is optional: a `with cs.step(...)` block without it is attempt 1. On exception or timeout inside an attempt, `step.finished` is emitted with `response` = `timeout` or `error` and the exception is re-raised unchanged.
+
+### 3.2 Tool surface
+
+| Call | Purpose |
+|---|---|
+| `cst.init(api_key, tool, ingest_url=None)` | Configure; publish the manifest once at startup (`PUT /v1/tools/{tool}/manifest`) |
+| `app.add_middleware(cst.ASGIMiddleware)` | FastAPI/Starlette: read `traceparent`/`baggage`, fingerprint the inbound credential, emit one `tool.report` per request |
+| `@cst.operation(name, requires=[...], effect="updated", idempotent=False)` | Declare an operation: required scopes, default `EffectKind`, whether replays are safe. Feeds the manifest and names the operation on the report |
+| `cst.decide(allowed, reason_code=None, missing_scopes=[])` | Record the tool's authorization decision for the current request |
+| `cst.effect(kind, resource_ref, version_before, version_after, digest_of=record_dict)` | Record what changed. `digest_of` is hashed locally: `sha256` of canonical JSON (sorted keys, no whitespace, UTF-8). Only `digest_after` leaves the process |
+
+Defaults when the developer calls nothing (Proposed): the middleware maps HTTP status to `decision`/`outcome`: 2xx → `allowed`/`succeeded`; 401 and 403 → `denied`/`denied`; 5xx or unhandled exception → `allowed`/`failed` (decision unknown, so `reason_code` is `unspecified`); other 4xx → `allowed`/`failed`. Explicit `cst.decide` and `cst.effect` calls override the defaults. Without `cst.effect`, no evidence is reported, so a `succeeded` write has no `version_after`; the docs say so.
+
+### 3.3 A2A adapter
+
+| Piece | Behaviour (verified against `a2a-sdk` per the project notes; confirm in the pinned version) |
+|---|---|
+| Client interceptor | Subclass `ClientCallInterceptor` with async `before(args)` and `after(args)`; registered via `ClientFactory.create(card, interceptors=[...])`. `instrument_a2a()` wraps client creation so the user does not list it. Older releases used one `intercept(...)` method: the adapter ships a shim chosen at import time by feature detection |
+| `before` | Generate `hop_id`; add the extension URI to `message.extensions`; put the envelope in `message.metadata[URI]`; set the `A2A-Extensions` header; set `traceparent`/`baggage` on HTTP transports; emit `hop.sent` |
+| Executor wrapper | Wraps `AgentExecutor.execute(context, event_queue)`; reads `context.message.metadata[URI]`, falls back to headers from `context.call_context`; records `context.task_id`/`context.context_id`; emits `hop.received`; runs the inner executor inside the received context |
+| Status mapping | Wraps the event queue so each `TaskStatusUpdateEvent` from the executor emits a hop `claim.reported` (`completed`→`completed`, `failed`→`failed`, `working`→`running`; other states: verify against the pinned version) |
+| Card | Adds the extension to `capabilities.extensions` with `required: false` |
+
+Context storage rule: the wrapper sets contextvars before calling the inner executor, so `cs.step` and `cs.http_client` inside the executor find the hop.
+
+## 4. Setup in two lines
+
+Agents (with `chainsight[a2a]`):
+
+```python
+import chainsight as cs
+cs.init(api_key=os.environ["CHAINSIGHT_API_KEY"], agent="billing-agent"); cs.instrument_a2a()
+```
+
+Tool:
+
+```python
+import chainsight.tool as cst
+cst.init(api_key=os.environ["CHAINSIGHT_API_KEY"], tool="orders-db"); app.add_middleware(cst.ASGIMiddleware)
+```
+
+With `CHAINSIGHT_API_KEY` set, `cs.init(agent="billing-agent")` is enough (Proposed: `api_key` falls back to the env var). The agent key (`csk_agent_…`) and tool key (`csk_tool_…`) differ in role; a tool key is bound to one tool name, and `cst.init` fails open with a logged warning if the name does not match.
+
+## 5. Full examples for the demo
+
+All four processes use synthetic data. `exchange_token` is the demo mock token service client, i.e. the developer's own code.
+
+### 5.1 support-agent (root, agent A)
+
+```python
+import os, chainsight as cs
+from a2a.client import ClientFactory  # verify import path against the pinned a2a-sdk
+
+cs.init(agent="support-agent")
+cs.instrument_a2a()
+
+TOKEN = cs.credential(os.environ["OPERATOR_TOKEN"], kind="own")  # JWT: scopes decoded automatically
+
+async def refund(order_id: int):
+    with cs.start_run(principal="operator-1", alias="demo-operator",
+                      entry_operation="orders.refund", label=f"Refund order {order_id}"):
+        down = await exchange_token(TOKEN, audience="billing-agent",
+                                    scopes=["orders:read", "orders:write"])
+        # cs.exchange(exchange_token, TOKEN, ["orders:read","orders:write"]) records it in one call
+        cs.record_exchange(TOKEN, ["orders:read", "orders:write"], down)
+        client = ClientFactory.create(billing_card)          # interceptor is already installed
+        result = await call_billing(client, down, order_id)  # hop.sent emitted by the interceptor
+        cs.claim("completed" if result.ok else "failed", subject=("run", None))
+        return result
+```
+
+### 5.2 billing-agent (agent B)
+
+```python
+cs.init(agent="billing-agent")
+cs.instrument_a2a()
+
+class BillingExecutor(AgentExecutor):            # wrapped automatically by instrument_a2a()
+    async def execute(self, context, event_queue):
+        inbound = cs.current_credential()        # fingerprinted on hop.received
+        down = await cs.exchange(exchange_token, inbound,
+                                 requested_scopes=["orders:read", "orders:write"])
+        # S3 variant: pass `inbound` on unchanged -> classified `forwarded`
+        await call_orders_agent(down, context)
+```
+
+### 5.3 orders-agent (agent C)
+
+```python
+cs.init(agent="orders-agent")
+cs.instrument_a2a()
+
+class OrdersExecutor(AgentExecutor):
+    async def execute(self, context, event_queue):
+        token = cs.current_credential()
+        async with cs.http_client(headers={"Authorization": f"Bearer {token.value}"}) as http:
+            with cs.step("orders-db", "orders.get", resource_ref="orders/42"):
+                await http.get("http://orders-db/orders/42")
+            with cs.step("orders-db", "orders.refund", resource_ref="orders/42",
+                         idempotency_key=key) as s:
+                for _ in range(3):
+                    with s.attempt():                       # same step_id, attempt 1..3
+                        r = await http.post("http://orders-db/orders/42/refund")
+                        if r.status_code < 500: break
+            cs.claim("completed", subject=("step", s.step_id),
+                     claimed_effects=[{"tool": "orders-db", "operation": "orders.refund",
+                                       "resource_ref": "orders/42"}])
+```
+
+`cs.claim` states what the agent believes. The SDK does not check it against the tool. In S1 the refund is denied and this agent still claims `completed`; ChainSight records both.
+
+### 5.4 orders-db (tool)
+
+```python
+import chainsight.tool as cst
+from fastapi import FastAPI, HTTPException
+
+app = FastAPI()
+cst.init(tool="orders-db")
+app.add_middleware(cst.ASGIMiddleware)
+
+@app.get("/orders/{oid}")
+@cst.operation("orders.get", requires=["orders:read"], effect="none")
+def get_order(oid: int): ...
+
+@app.post("/orders/{oid}/refund")
+@cst.operation("orders.refund", requires=["orders:write"], effect="updated", idempotent=False)
+def refund(oid: int):
+    order = DB[oid]
+    granted = cst.inbound_scopes()                       # from the unverified-signature JWT the tool received
+    if "orders:write" not in granted:
+        cst.decide(False, reason_code="missing_scope", missing_scopes=["orders:write"])
+        raise HTTPException(403, "missing scope")
+    cst.decide(True)
+    before = order["version"]
+    order["status"], order["version"] = "refunded", before + 1
+    cst.effect("updated", f"orders/{oid}", before, order["version"], digest_of=order)
+    return {"ok": True}
+```
+
+The tool does its own authorization with its own validator; `cst.inbound_scopes()` is a convenience for the demo only (Proposed). Verifying tokens stays the tool's job.
+
+## 6. Internals
+
+### 6.1 Context storage
+
+`contextvars.ContextVar` holds the current `Context` (envelope plus current `hop_id` and `step_id`). Contextvars follow `asyncio` tasks and `copy_context()`; plain threads need `contextvars.copy_context().run(...)`, and the docs say so. Missing context never raises: `current()` returns `None` and the caller records `context: missing` per [context-propagation §5](../architecture/context-propagation.md#5-when-context-is-missing).
+
+### 6.2 IDs
+
+| ID | Generation |
+|---|---|
+| `trace_id` | 16 random bytes (`secrets.token_bytes`), hex; all-zero rejected |
+| `hop_id`, `step_id`, `invocation_id` | 8 random bytes, hex |
+| `event_id` | UUIDv7 (own implementation for Python < 3.14; verify stdlib availability) |
+| `seq` | per-emitter monotonic counter ([domain-model §7](../architecture/domain-model.md#7-invariants), invariant 8) |
+
+### 6.3 Credential classification
+
+Implements [context-propagation §6 and §7](../architecture/context-propagation.md#6-describing-a-credential). Per outbound call: compare `fp` with the inbound fingerprint of the current task; equal, and the receiver is not in the token's `aud` (or `aud` is unknown), means `forwarded`, while an inbound token presented to the party named in its audience is used as intended and is not forwarding. Then check whether it came from `exchange`/`record_exchange` or carries a JWT `act` claim (`exchanged`), then a `cs.credential(kind="own")` registration (`own`), else `unknown`. `shared` is derived on the server only. JWT decoding is `base64url` plus `json`, no signature check, and only `scope`/`scp`, `aud`, `act`, `exp` survive; `sub` feeds `principal_ref` at the root and is then dropped. The credential string is held only for the HMAC call and never stored in the SDK's queue.
+
+### 6.4 Exporter
+
+| Setting | Value |
+|---|---|
+| Queue | In-memory, bounded at 10 000 events |
+| Flush | Every 1 s or when 200 events are queued, from one daemon thread (or one task on the running loop for async-only apps; Proposed: thread by default) |
+| Request | `POST /v1/events`, gzip body, at most 500 events and 512 KB ([diagrams §4](../architecture/diagrams.md#4-ingest-settlement-and-findings)) |
+| Retry | Exponential backoff with full jitter on network errors, 429 and 5xx (honour `Retry-After`); base 0.5 s, cap 30 s, at most 6 attempts per batch (Proposed); no retry on 400 and 401. 403 on individual events is logged once per reason |
+| Overflow | Drop oldest, increment a counter; the counter is sent as header `X-ChainSight-Dropped` on the next request and reset on 2xx |
+| Shutdown | `atexit` flush with a 2 s ceiling (Proposed) |
+| Delivery | At-least-once; ingest dedupes on `(project_id, event_id)` |
+
+### 6.5 Fail-open guarantees
+
+| Rule | Mechanism |
+|---|---|
+| Never raise into user code | Every public function and adapter hook is wrapped by a decorator that catches `Exception`, logs once per call site per minute to the `chainsight` logger, and returns a no-op result |
+| Strict mode for tests | `CHAINSIGHT_STRICT=1` re-raises SDK-internal errors; off by default (Proposed) |
+| User exceptions pass through | `with cs.step(...)` records the failure and re-raises the original exception object |
+| No blocking I/O on the hot path | Hot path only appends to the queue; the config fetch and flushes run off-path |
+| Timeouts | Connect 2 s, total 5 s per request (Proposed). If the config fetch (salt) fails, the SDK retries with backoff and meanwhile sends credential fields as `fp: null`, `kind: unknown` (Proposed); it never sends an unkeyed hash |
+| ChainSight down | Queue fills, oldest dropped, user code unaffected (chaos test, §10) |
+| Disabled | `CHAINSIGHT_DISABLED=1` makes every call a no-op and installs no interceptors |
+
+### 6.6 Privacy guards
+
+| Guard | Detail |
+|---|---|
+| No payload capture | The SDK has no code path that reads request or response bodies, message parts, prompts, tool arguments or results |
+| Allow-listed event builders | Events are built from typed dataclasses with a fixed field list; there is no `extra` or `**kwargs` passthrough. Server also rejects unknown fields ([domain-model §7](../architecture/domain-model.md#7-invariants), invariant 4) |
+| Bounded free text | `label` and `alias` capped at 64 characters; `reason_code` must match `^[a-z0-9_]{1,40}$`; `resource_ref` capped at 128 characters (Proposed) and documented as an identifier, never content |
+| Credential handling | Held in memory only to compute the HMAC; `repr` of a `cs.credential` handle is `fp_…`, never the value |
+| Alias warning | `start_run(alias=...)` logs a warning if the value looks like an email |
+| Digest only | `cst.effect` computes `sha256` locally; the record dict is not retained |
+
+## 7. Performance budget
+
+Target: **< 1 ms p95 added per instrumented call** on the hot path (proposal success measure; [overview quality goal 4](../architecture/overview.md#quality-goals-in-priority-order)). The hot path is ID generation, one HMAC (about the cost of hashing one token), one JWT decode (cached per credential fingerprint), building an event and a non-blocking queue append. No numbers are claimed until measured.
+
+Benchmark (`sdk/python/bench/`, Proposed):
+
+1. Local ASGI tool and a loopback agent client, fake ingest server running locally.
+2. A: baseline N calls with ChainSight disabled; B: same with enabled. Same machine, warm-up discarded, at least 5 000 calls per arm.
+3. Report p50/p95/p99 of the difference per call and of the SDK function timers themselves; a CI job fails when p95 overhead exceeds 1 ms on the CI runner (runner noise: compare against a recorded baseline, not an absolute).
+4. Separate run with the fake ingest returning 503 to show the user path is unchanged.
+
+## 8. Configuration
+
+Explicit `init(...)` arguments win over environment variables.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CHAINSIGHT_API_KEY` | none | `csk_agent_…` or `csk_tool_…` |
+| `CHAINSIGHT_INGEST_URL` | hosted URL (set at release) | Base URL of the API, e.g. `http://localhost:8000` |
+| `CHAINSIGHT_DISABLED` | `0` | `1` turns the SDK into a no-op |
+| `CHAINSIGHT_AGENT` / `CHAINSIGHT_TOOL` | none | Name when not passed to `init` |
+| `CHAINSIGHT_FLUSH_INTERVAL_S` | `1` | Flush interval |
+| `CHAINSIGHT_FLUSH_BATCH` | `200` | Events that trigger a flush |
+| `CHAINSIGHT_QUEUE_MAX` | `10000` | Queue bound |
+| `CHAINSIGHT_TIMEOUT_S` | `5` | Total request timeout |
+| `CHAINSIGHT_LOG_LEVEL` | `WARNING` | Level of the `chainsight` logger |
+| `CHAINSIGHT_STRICT` | `0` | Raise on misuse (tests only) |
+
+## 9. Compatibility and versioning
+
+| Topic | Policy |
+|---|---|
+| SDK version | Semantic versioning; pre-1.0 minor releases may change the API |
+| Event `schema_version` | SDK sends the current version; ingest accepts current and previous ([overview §6](../architecture/overview.md#6-cross-cutting-concerns)) |
+| Envelope `v` | `v: 1`; unknown fields ignored, a different major treated as missing context ([context-propagation §2](../architecture/context-propagation.md#2-the-envelope)) |
+| Python | 3.11 or later; CI matrix 3.11, 3.12, 3.13 (Proposed) |
+| `a2a-sdk` | Pin a tested range in `chainsight[a2a]`; CI job runs the adapter against the minimum and maximum of the range; interceptor shim for the old `intercept(...)` API |
+| `httpx`, Starlette | Minimum versions pinned; verify against the pinned versions |
+| Rulesets | Server-side; SDK is unaffected by `ruleset_version` |
+
+## 10. Testing
+
+| Layer | What | Tooling |
+|---|---|---|
+| Unit | IDs, fingerprint vectors, JWT decode, classification table, canonical-JSON digest, exporter queue (overflow, backoff with a fake clock) | pytest |
+| Fake ingest server | In-process ASGI app that records batches, can return 401/403/429/503, delays, and verifies gzip | pytest fixture |
+| Contract | Every event the SDK can emit is validated against the JSON schema in [ingest-api.md](../api/ingest-api.md); a role-mismatch test (agent key posting `tool.report`) expects 403 | pytest + schema |
+| Privacy | Canary secret: tokens, prompts and payload strings containing `CANARY-…` flow through the demo; assert no captured event or database row contains it | pytest |
+| Adapter | A2A client and server in one process against the pinned `a2a-sdk`; check metadata, `A2A-Extensions` header, `task_id` capture, status mapping | pytest |
+| Fail-open chaos | Ingest down, ingest slow, malformed config; user function output and exceptions identical to uninstrumented | pytest |
+| Scenario | S1–S7 replayed through real SDKs, ingest and worker; stored findings equal the oracle ([findings-rules §7](../architecture/findings-rules.md#7-scenario-catalogue-and-test-oracle)) | CI |
+| Benchmark | §7 | CI job |
+
+## 11. LangGraph adapter outline (later)
+
+| Concern | Approach (Proposed, unverified against the LangGraph version) |
+|---|---|
+| Scope | `chainsight[langgraph]`; same core, no change to events |
+| Mapping | A graph invocation is a run (or a hop when nested); a node that calls a tool is a `step`; a node's final state status maps to `claim.reported` |
+| Hooking | Callback handler or node wrapper that opens `cs.step` around tool calls; message and state contents are never read |
+| Context | Envelope stored in contextvars; when subgraphs run in other processes, use the HTTP adapter headers |
+| Open | Verify the callback API and state schema in the version chosen before committing |
