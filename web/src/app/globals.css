@@ -13,62 +13,41 @@
  */
 
 :root {
+  /* Follows the device unless the theme switch set data-theme (see theme-switch.tsx). */
   color-scheme: light dark;
-  --desk: #f2f3ef;
-  --paper: #ffffff;
-  --paper-2: #f7f8f5;
-  --ink: #16213a;
-  --ink-2: #485267;
-  --ink-3: #5f6778;
-  --rule: #d9dcd3;
-  --rule-2: #e8eae4;
-  --link: #2b4fd8;
-  --lane: #2c3a5c;
-  --exhibit: #eef0ea;
-  --exhibit-rule: #cfd4c8;
+  --desk: light-dark(#f2f3ef, #0c111d);
+  --paper: light-dark(#ffffff, #131a29);
+  --paper-2: light-dark(#f7f8f5, #182033);
+  --ink: light-dark(#16213a, #e6eaf3);
+  --ink-2: light-dark(#485267, #b6bdcc);
+  --ink-3: light-dark(#5f6778, #8f97a9);
+  --rule: light-dark(#d9dcd3, #2a3348);
+  --rule-2: light-dark(#e8eae4, #1f273a);
+  --link: light-dark(#2b4fd8, #93abff);
+  --lane: light-dark(#2c3a5c, #b9c5e4);
+  --exhibit: light-dark(#eef0ea, #232c40);
+  --exhibit-rule: light-dark(#cfd4c8, #3a4660);
 
-  --ok: #0f7b4b;
-  --ok-bg: #e3f3ea;
-  --bad: #c2261d;
-  --bad-bg: #fbe7e5;
-  --warn: #946000;
-  --warn-bg: #fcf0d9;
-  --unk: #576174;
-  --unk-bg: #e7eaee;
-  --flag: #6b3fd4;
-  --flag-bg: #efe9fc;
-  --live: #08679b;
-  --live-bg: #e1f0f9;
+  --ok: light-dark(#0f7b4b, #53c98d);
+  --ok-bg: light-dark(#e3f3ea, #11301f);
+  --bad: light-dark(#c2261d, #ff8073);
+  --bad-bg: light-dark(#fbe7e5, #3b1613);
+  --warn: light-dark(#946000, #f1b54f);
+  --warn-bg: light-dark(#fcf0d9, #36280b);
+  --unk: light-dark(#576174, #a7b0c1);
+  --unk-bg: light-dark(#e7eaee, #222a3a);
+  --flag: light-dark(#6b3fd4, #b59dff);
+  --flag-bg: light-dark(#efe9fc, #281f45);
+  --live: light-dark(#08679b, #63c6f5);
+  --live-bg: light-dark(#e1f0f9, #0d2938);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --desk: #0c111d;
-    --paper: #131a29;
-    --paper-2: #182033;
-    --ink: #e6eaf3;
-    --ink-2: #b6bdcc;
-    --ink-3: #8f97a9;
-    --rule: #2a3348;
-    --rule-2: #1f273a;
-    --link: #93abff;
-    --lane: #b9c5e4;
-    --exhibit: #232c40;
-    --exhibit-rule: #3a4660;
+:root[data-theme="light"] {
+  color-scheme: light;
+}
 
-    --ok: #53c98d;
-    --ok-bg: #11301f;
-    --bad: #ff8073;
-    --bad-bg: #3b1613;
-    --warn: #f1b54f;
-    --warn-bg: #36280b;
-    --unk: #a7b0c1;
-    --unk-bg: #222a3a;
-    --flag: #b59dff;
-    --flag-bg: #281f45;
-    --live: #63c6f5;
-    --live-bg: #0d2938;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {

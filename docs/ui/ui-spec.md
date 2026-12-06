@@ -76,7 +76,7 @@ The user journey (proposal section 7): Runs list -> Run chain -> Hop detail -> V
 | Sidebar | Logo; project name and slug (the name links to the projects page; a switcher dropdown is **Proposed** for Round 3); nav Runs (with a count of runs needing attention: failed + unverified + flagged), Permissions (`/agents`), Setup, Settings. Active item has `aria-current="page"`. Below 1024 px it becomes a strip above the page with a horizontally scrolling nav. |
 | Top bar | Breadcrumb (project / section / first 8 characters of the trace id), a `nav` labelled "Breadcrumb"; trace-ID search ("Go to trace id": 32 hex characters open `/p/[project]/runs/[traceId]`; 4 to 31 hex characters open the runs list with `?q=`; anything else shows the inline error "Enter a trace id: 32 hex characters, or at least 4 to search.", linked with `aria-describedby`; an unknown full id lands on the run not-found page); badge "Prototype synthetic data" (the only sample-data marker, shown in mock mode only). `/` hides the project nav and shows only the logo and badge. |
 | Skip link | "Skip to content" is the first focusable element. |
-| Theme | Follows `prefers-color-scheme`; the dark theme mirrors the light palette (section 6). |
+| Theme | Light, Dark or System, from a switch at the foot of the sidebar (beside the project name on phones, in the header on the projects page). System, the default, follows `prefers-color-scheme`. The choice is kept in `localStorage` and applied before the first paint; the dark theme mirrors the light palette (section 6). |
 
 ## 4. Screens
 
@@ -696,7 +696,7 @@ Verification: automated axe pass on each screen and a manual keyboard walk-throu
 | Errors | `error.tsx` boundaries ("This page could not be loaded", Try again, the server log digest); never triggered by fixtures | Same, plus a 401 redirect to `/login` |
 | Types | Hand-written `types.ts` | Generated, CI drift check ([ADR-0011](../decisions/0011-contract-first-api-and-generated-types.md)) |
 | Sample-data badge | Shown | Removed in live mode |
-| Dark theme | Mirrored palette | Same |
+| Theme | Mirrored dark palette; Light, Dark, System switch kept in the browser | Same; could move to the user's account settings |
 | Permission findings | Linked to their runs via `findings[].trace_id` | Same |
 | Live mode (`CHAINSIGHT_API_MODE=live`) | Written, not run: no API exists yet | Exercised against the API |
 

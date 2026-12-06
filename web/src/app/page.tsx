@@ -4,6 +4,7 @@ import { Logo } from "@/components/icons";
 import { RunStatusBadge } from "@/components/marks";
 import { EmptyState, PageHeading, Skeleton } from "@/components/page";
 import { ModeBadge } from "@/components/shell/mode-badge";
+import { ThemeSwitch } from "@/components/shell/theme-switch";
 import { api } from "@/lib/api/client";
 import { RUN_STATUSES } from "@/lib/labels";
 
@@ -13,13 +14,14 @@ export default function ProjectsPage() {
       <a href="#main" className="skip-link">
         Skip to content
       </a>
-      <header className="flex items-center gap-3 border-b border-rule px-6 py-3">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule px-4 py-3 sm:px-6">
         <span className="flex items-center gap-2 text-[15px] font-bold tracking-tight text-ink">
           <Logo className="text-lane" />
           ChainSight
         </span>
-        <span className="ml-auto">
+        <span className="ml-auto flex items-center gap-3">
           <ModeBadge />
+          <ThemeSwitch />
         </span>
       </header>
       <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-6 py-10 outline-none">
