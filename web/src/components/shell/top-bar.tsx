@@ -11,7 +11,7 @@ export async function TopBar({ params }: { params: Promise<{ project: string }> 
   return (
     <TopBarFrame>
       <Breadcrumb projectName={p?.name ?? project} base={base} />
-      <div className="ml-auto flex items-center gap-3">
+      <div className="ml-auto flex w-full min-w-0 items-center gap-3 sm:w-auto">
         <TraceSearch base={base} />
         <ModeBadge />
       </div>

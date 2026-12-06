@@ -21,7 +21,7 @@ export async function Sidebar({ params }: { params: Promise<{ project: string }>
         <p className="hidden px-2.5 font-mono text-[11.5px] text-ink-3 lg:block">{p.slug}</p>
       </div>
       <nav aria-label="Project" className="w-full min-w-0 lg:mt-5">
-        <ul className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
+        <ul className="relative flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
           <li>
             <NavLink href={`${base}/runs`}>
               <IconRuns />

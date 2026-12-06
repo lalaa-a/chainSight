@@ -50,7 +50,7 @@ function KeyRow({ k }: { k: ApiKey }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className="w-44 text-ink">{k.role === "agent" ? "Agent key" : `Tool key for ${k.bound_name}`}</span>
-      <span className="font-mono text-[12.5px] text-ink">
+      <span className="break-all font-mono text-[12.5px] text-ink">
         {k.prefix}
         <span aria-hidden className="text-ink-3">
           ••••••••••••

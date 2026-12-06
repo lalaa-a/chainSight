@@ -23,7 +23,7 @@ export function StepsTable({
   gap: boolean;
 }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-rule bg-paper">
+    <div className="relative overflow-x-auto rounded-xl border border-rule bg-paper">
       <table className="w-full min-w-[860px] border-collapse">
         <caption className="sr-only">Tool steps in causal order. Each row opens its verification.</caption>
         <thead className="border-b border-rule">

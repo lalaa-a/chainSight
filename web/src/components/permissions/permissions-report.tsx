@@ -46,7 +46,7 @@ function CellMark({ state }: { state: CellState }) {
 
 export function PermissionsMatrix({ report, patterns }: { report: PermissionsReport; patterns: string[] }) {
   return (
-    <div role="region" aria-label="Permissions matrix" tabIndex={0} className="overflow-x-auto rounded-xl border border-rule bg-paper">
+    <div role="region" aria-label="Permissions matrix" tabIndex={0} className="relative overflow-x-auto rounded-xl border border-rule bg-paper">
       <table className="w-full min-w-[640px] border-collapse">
         <caption className="sr-only">Scopes granted and used by each agent in the last {report.window.label}</caption>
         <thead>
@@ -175,7 +175,7 @@ export function AgentCard({ agent: a, project, patterns }: { agent: AgentPermiss
               {a.findings.map((f) => (
                 <li key={f.finding_id} className="flex items-start gap-2 text-[13px]">
                   <SeverityBadge severity={f.severity} />
-                  <span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
                     <Link href={`/p/${project}/runs/${f.trace_id}`} className="font-semibold text-link hover:underline">
                       {FINDING_LABEL[f.code]}
                     </Link>

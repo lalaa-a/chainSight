@@ -46,7 +46,7 @@ async function Settings({ params }: Pick<PageProps<"/p/[project]/settings">, "pa
         title="API keys"
         description="Agent keys send agent events. A tool key is bound to one tool. A key's secret is shown once, when it is created."
       >
-        <div className="overflow-x-auto rounded-xl border border-rule bg-paper">
+        <div className="relative overflow-x-auto rounded-xl border border-rule bg-paper">
           <table className="w-full min-w-[760px] border-collapse">
             <thead className="border-b border-rule">
               <tr>

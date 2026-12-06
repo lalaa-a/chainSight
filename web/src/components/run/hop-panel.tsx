@@ -143,7 +143,7 @@ export function HopPanel({ hop, findings, gap }: { hop: HopDetail | null; findin
       </div>
 
       <DrawerSection title="Scopes">
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr className="border-b border-rule text-left text-[12px] text-ink-3">

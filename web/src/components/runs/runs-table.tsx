@@ -9,7 +9,7 @@ const th = "px-3 py-2 text-left text-[12px] font-semibold text-ink-3";
 
 export function RunsTable({ project, runs }: { project: string; runs: RunSummary[] }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-rule bg-paper">
+    <div className="relative overflow-x-auto rounded-xl border border-rule bg-paper">
       <table className="w-full min-w-[920px] border-collapse">
         <caption className="sr-only">Runs, most urgent first. Each row opens the run.</caption>
         <thead className="border-b border-rule">

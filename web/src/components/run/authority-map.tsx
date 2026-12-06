@@ -49,7 +49,7 @@ export function AuthorityMap({ model: m, running }: { model: AuthorityMapModel; 
   const railHeight = m.laneBottom - m.laneTop + 40;
   return (
     <figure className="m-0">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <svg
           viewBox={`0 0 ${m.width} ${m.height}`}
           width="100%"
