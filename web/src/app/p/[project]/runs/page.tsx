@@ -1,0 +1,61 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { EmptyState, PageHeading, PageSkeleton } from "@/components/page";
+import { LiveStrip, RunsTable } from "@/components/runs/runs-table";
+import { RunsView } from "@/components/runs/runs-view";
+import { api } from "@/lib/api/client";
+import { parseRunsQuery } from "@/lib/search-params";
+
+export const metadata: Metadata = { title: "Runs" };
+
+export default function RunsPage({ params, searchParams }: PageProps<"/p/[project]/runs">) {
+  return (
+    <>
+      <PageHeading
+        title="Runs"
+        lede="Failed, unverified and flagged runs come first. Open one to see where authority changed and what the tool really recorded."
+      />
+      <Suspense fallback={<PageSkeleton />}>
+        <Runs params={params} searchParams={searchParams} />
+      </Suspense>
+    </>
+  );
+}
+
+async function Runs({ params, searchParams }: Pick<PageProps<"/p/[project]/runs">, "params" | "searchParams">) {
+  const [{ project }, sp] = await Promise.all([params, searchParams]);
+  const query = parseRunsQuery(sp);
+  const [page, live] = await Promise.all([
+    api.listRuns(project, { ...query, limit: 50 }),
+    query.status === "running" ? null : api.listRuns(project, { status: "running", limit: 5 }),
+  ]);
+  if (!page) notFound();
+
+  const total = Object.values(page.counts).reduce((a, b) => a + b, 0);
+  if (total === 0) {
+    return (
+      <EmptyState
+        title="No runs yet"
+        description="Runs appear here once an instrumented agent handles its first request."
+        action={
+          <Link href={`/p/${project}/setup`} className="rounded-md bg-ink px-3 py-1.5 text-[13px] font-semibold text-paper">
+            Set up instrumentation
+          </Link>
+        }
+      />
+    );
+  }
+
+  return (
+    <RunsView query={query} counts={page.counts} shown={page.items.length}>
+      <LiveStrip project={project} runs={live?.items ?? []} />
+      {page.items.length ? (
+        <RunsTable project={project} runs={page.items} />
+      ) : (
+        <EmptyState title="No runs match these filters" description="Try another status or finding, or clear the search." />
+      )}
+    </RunsView>
+  );
+}

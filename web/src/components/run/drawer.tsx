@@ -1,0 +1,61 @@
+"use client";
+
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { IconX } from "../icons";
+
+/**
+ * Right-hand drawer on a native modal <dialog>: focus containment, inert
+ * background and Esc come from the browser. Focus moves to the title on open
+ * and whenever the content changes; the browser returns it to the opener.
+ */
+export function Drawer({
+  open,
+  contentKey,
+  width,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  contentKey: string | null;
+  width: number;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+    if (open) dialog.querySelector<HTMLElement>("[data-drawer-title]")?.focus();
+  }, [open, contentKey]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="drawer"
+      aria-labelledby="drawer-title"
+      style={{ "--drawer-w": `${width}px` } as CSSProperties}
+      onClose={() => {
+        if (open) onClose();
+      }}
+      onClick={(e) => {
+        // A click on the dialog box itself, not its content, is a click on the backdrop.
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="relative min-h-full">
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute right-4 top-4 z-10 inline-flex size-9 items-center justify-center rounded-md text-ink-2 hover:bg-paper-2 hover:text-ink"
+        >
+          <IconX size={18} />
+          <span className="sr-only">Close</span>
+        </button>
+        {children}
+      </div>
+    </dialog>
+  );
+}

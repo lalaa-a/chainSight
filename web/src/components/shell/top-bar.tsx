@@ -1,0 +1,26 @@
+import { api } from "@/lib/api/client";
+import type { ReactNode } from "react";
+import { Breadcrumb } from "./breadcrumb";
+import { ModeBadge } from "./mode-badge";
+import { TraceSearch } from "./trace-search";
+
+export async function TopBar({ params }: { params: Promise<{ project: string }> }) {
+  const { project } = await params;
+  const p = await api.getProject(project);
+  const base = `/p/${project}`;
+  return (
+    <TopBarFrame>
+      <Breadcrumb projectName={p?.name ?? project} base={base} />
+      <div className="ml-auto flex items-center gap-3">
+        <TraceSearch base={base} />
+        <ModeBadge />
+      </div>
+    </TopBarFrame>
+  );
+}
+
+export function TopBarFrame({ children }: { children?: ReactNode }) {
+  return (
+    <header className="flex min-h-14 flex-wrap items-center gap-3 border-b border-rule px-4 py-2.5 lg:px-8">{children}</header>
+  );
+}
