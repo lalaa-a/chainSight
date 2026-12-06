@@ -657,7 +657,8 @@ What the prototype does:
 | < 1024 px | The sidebar becomes a strip above the page: logo, project, and a nav that scrolls sideways |
 | >= 768 px | Verification drawer shows its three columns side by side |
 | < 768 px | Verification columns stack (claim, evidence, tool) |
-| Any | Drawers are `min(600 or 800 px, 100vw)` wide, so full width on a phone. Wide content scrolls sideways inside its own container: the runs and steps tables, the authority map (drawn at 820 px or wider), the permissions matrix (a focusable region labelled "Permissions matrix"), code blocks. The page itself never scrolls sideways (checked at 390 px) |
+| < 640 px | The top bar's trace search moves to its own row and fills it, beside the prototype badge |
+| Any | Drawers are `min(600 or 800 px, 100vw)` wide, so full width on a phone. Wide content scrolls sideways inside its own container: the runs and steps tables, the authority map (drawn at 820 px or wider), the permissions matrix (a focusable region labelled "Permissions matrix"), code blocks. These containers are positioned (`relative`), so screen-reader-only labels inside them cannot widen the page. The page itself never scrolls sideways (checked on every screen at 320, 390, 700, 1024 and 1440 px) |
 
 Round 3 (**Proposed**): runs and keys as cards below 768 px, a vertical authority map on phones, and 44 x 44 px minimum touch targets below 768 px.
 

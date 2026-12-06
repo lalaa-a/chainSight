@@ -1,0 +1,63 @@
+"use client";
+
+import { useState } from "react";
+import type { EvidenceBundle, HopDetail, RunDetail, StepDetail } from "@/lib/api/types";
+import { canonicalJson, downloadJson, sha256Hex } from "@/lib/download";
+import { IconDownload } from "../icons";
+
+/**
+ * Prototype export: assembles the EvidenceBundle in the browser from the data
+ * already on the page and hashes it the way the server will (sha256 over the
+ * canonical JSON of every other field). Live mode downloads
+ * GET .../runs/{trace_id}/export instead (docs/ui/ui-backend-integration.md section 8).
+ */
+export function ExportButton({
+  project,
+  run,
+  hops,
+  steps,
+}: {
+  project: string;
+  run: RunDetail;
+  hops: HopDetail[];
+  steps: StepDetail[];
+}) {
+  const [hash, setHash] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function exportBundle() {
+    setBusy(true);
+    try {
+      const body: Omit<EvidenceBundle, "sha256"> = {
+        bundle_version: 1,
+        generated_at: new Date().toISOString(),
+        project,
+        run,
+        hops,
+        steps,
+      };
+      const sha256 = await sha256Hex(canonicalJson(body));
+      downloadJson(`chainsight-${run.run.trace_id}.json`, { ...body, sha256 } satisfies EvidenceBundle);
+      setHash(sha256);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={exportBundle}
+        disabled={busy}
+        className="inline-flex items-center gap-1.5 rounded-md bg-ink px-2.5 py-1 text-[12.5px] font-semibold text-paper hover:opacity-90 disabled:opacity-60"
+      >
+        <IconDownload size={14} />
+        Export evidence (JSON)
+      </button>
+      <span aria-live="polite" className="font-mono text-[12px] text-ink-3">
+        {hash && <>SHA-256 {hash.slice(0, 12)}…</>}
+      </span>
+    </span>
+  );
+}

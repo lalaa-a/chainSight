@@ -1,0 +1,191 @@
+@import "tailwindcss";
+
+/*
+ * VOICE   Forensic, calm, exact. A tool you open during an incident.
+ * IDEA    A case file: agent claims are hearsay (drawn outlined), tool records are
+ *         exhibits (drawn filled). Authority is a metro map; scopes are lines.
+ * COLOUR  Ledger-grey desk, white paper, fountain-pen ink. Hues only carry meaning:
+ *         green verified, red contradicted/failed, amber unverified, slate unknown,
+ *         violet credential risk, blue live. Carbon blue for links and focus.
+ * TYPE    Atkinson Hyperlegible Next + Mono: a misread 0/O or l/1 in a trace id or
+ *         fingerprint is a real failure here.
+ * LAYOUT  Quiet chrome, dense tables, one loud picture per run (the authority map).
+ */
+
+:root {
+  color-scheme: light dark;
+  --desk: #f2f3ef;
+  --paper: #ffffff;
+  --paper-2: #f7f8f5;
+  --ink: #16213a;
+  --ink-2: #485267;
+  --ink-3: #5f6778;
+  --rule: #d9dcd3;
+  --rule-2: #e8eae4;
+  --link: #2b4fd8;
+  --lane: #2c3a5c;
+  --exhibit: #eef0ea;
+  --exhibit-rule: #cfd4c8;
+
+  --ok: #0f7b4b;
+  --ok-bg: #e3f3ea;
+  --bad: #c2261d;
+  --bad-bg: #fbe7e5;
+  --warn: #946000;
+  --warn-bg: #fcf0d9;
+  --unk: #576174;
+  --unk-bg: #e7eaee;
+  --flag: #6b3fd4;
+  --flag-bg: #efe9fc;
+  --live: #08679b;
+  --live-bg: #e1f0f9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --desk: #0c111d;
+    --paper: #131a29;
+    --paper-2: #182033;
+    --ink: #e6eaf3;
+    --ink-2: #b6bdcc;
+    --ink-3: #8f97a9;
+    --rule: #2a3348;
+    --rule-2: #1f273a;
+    --link: #93abff;
+    --lane: #b9c5e4;
+    --exhibit: #232c40;
+    --exhibit-rule: #3a4660;
+
+    --ok: #53c98d;
+    --ok-bg: #11301f;
+    --bad: #ff8073;
+    --bad-bg: #3b1613;
+    --warn: #f1b54f;
+    --warn-bg: #36280b;
+    --unk: #a7b0c1;
+    --unk-bg: #222a3a;
+    --flag: #b59dff;
+    --flag-bg: #281f45;
+    --live: #63c6f5;
+    --live-bg: #0d2938;
+  }
+}
+
+@theme inline {
+  --color-desk: var(--desk);
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-rule: var(--rule);
+  --color-rule-2: var(--rule-2);
+  --color-link: var(--link);
+  --color-lane: var(--lane);
+  --color-exhibit: var(--exhibit);
+  --color-exhibit-rule: var(--exhibit-rule);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-unk: var(--unk);
+  --color-unk-bg: var(--unk-bg);
+  --color-flag: var(--flag);
+  --color-flag-bg: var(--flag-bg);
+  --color-live: var(--live);
+  --color-live-bg: var(--live-bg);
+  --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-atkinson-mono), ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+html {
+  background: var(--desk);
+  color: var(--ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* In the base layer so utilities such as outline-none can opt out. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+  }
+}
+
+/* Indeterminate: no evidence either way */
+.hatch {
+  background-image: repeating-linear-gradient(135deg, var(--unk-bg) 0 3px, transparent 3px 7px);
+}
+
+.live-dot {
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -64px;
+  z-index: 60;
+  padding: 8px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--link);
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+/* Drawers are native modal dialogs pinned to the right edge. */
+dialog.drawer {
+  margin: 0 0 0 auto;
+  width: min(var(--drawer-w, 560px), 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+
+dialog.drawer::backdrop {
+  background: rgb(12 17 29 / 0.38);
+}
+
+dialog.drawer[open] {
+  animation: drawer-in 180ms ease-out;
+}
+
+html:has(dialog.drawer[open]) {
+  overflow: hidden;
+}
+
+@keyframes drawer-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
