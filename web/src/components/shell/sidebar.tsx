@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { api } from "@/lib/api/client";
 import { IconMatrix, IconPlug, IconRuns, IconSliders, Logo } from "../icons";
 import { NavLink } from "./nav-link";
+import { ThemeSwitch } from "./theme-switch";
 
 export async function Sidebar({ params }: { params: Promise<{ project: string }> }) {
   const { project } = await params;
@@ -20,7 +21,7 @@ export async function Sidebar({ params }: { params: Promise<{ project: string }>
         </Link>
         <p className="hidden px-2.5 font-mono text-[11.5px] text-ink-3 lg:block">{p.slug}</p>
       </div>
-      <nav aria-label="Project" className="w-full min-w-0 lg:mt-5">
+      <nav aria-label="Project" className="w-full min-w-0 max-lg:order-last lg:mt-5">
         <ul className="relative flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
           <li>
             <NavLink href={`${base}/runs`}>
@@ -66,6 +67,7 @@ export function SidebarFrame({ children }: { children?: ReactNode }) {
         ChainSight
       </Link>
       {children}
+      <ThemeSwitch className="ml-auto lg:ml-2.5 lg:mt-auto lg:self-start" />
     </aside>
   );
 }
