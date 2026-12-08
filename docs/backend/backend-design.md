@@ -2,11 +2,11 @@
 
 > **Status:** Draft for Round 2 · **Owner:** WS2
 
-How the ChainSight server (`server/`) is built: one FastAPI codebase run as an API process and a worker process ([ADR-0007](../decisions/0007-modular-monolith-fastapi.md)), with PostgreSQL as event store, read model and job queue ([ADR-0008](../decisions/0008-postgres-store-and-job-queue.md)). Nothing in `server/` exists yet; this is the design for Phase 2.
+How the ChainSight server (`server/`) is built: one FastAPI codebase run as an API process and a worker process ([ADR-0007](../decisions/0007-modular-monolith-fastapi.md)), with PostgreSQL as event store, read model and job queue ([ADR-0008](../decisions/0008-postgres-store-and-job-queue.md)). Implementation is under way in `server/`; [server/README.md](../../server/README.md) lists what is built.
 
 Contracts: [ingest-api.md](../api/ingest-api.md), [query-api.md](../api/query-api.md). Tables: [database-schema.md](database-schema.md). Canonical vocabulary: [domain-model.md](../architecture/domain-model.md), [findings-rules.md](../architecture/findings-rules.md).
 
-Stack: Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 (async, asyncpg), Alembic, PostgreSQL 16, uvicorn. No other versions are pinned here. Items marked **Proposed** are choices where the canonical docs are silent.
+Stack: Python 3.12 or newer, FastAPI, Pydantic v2, SQLAlchemy 2 (async, asyncpg), Alembic, PostgreSQL 16, uvicorn. No other versions are pinned here. Items marked **Proposed** are choices where the canonical docs are silent.
 
 ## 1. Codebase layout
 
