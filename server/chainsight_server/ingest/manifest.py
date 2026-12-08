@@ -39,8 +39,13 @@ def _normalized(ops: list[ManifestOperation]) -> list[tuple]:
 
 async def store_manifest(conn: AsyncConnection, project_id: uuid.UUID, manifest: Manifest, now: datetime) -> bool:
     """Replace the tool's operations. Returns whether anything changed."""
+    # Serialize publishers of one tool, including two first publications (no row to lock yet).
+    await conn.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended('manifest|' || CAST(:p AS text) || '|' || :t, 0))"),
+        {"p": str(project_id), "t": manifest.tool},
+    )
     current = await conn.execute(
-        text("SELECT manifest_version FROM tools WHERE project_id = :p AND name = :t FOR UPDATE"),
+        text("SELECT manifest_version FROM tools WHERE project_id = :p AND name = :t"),
         {"p": project_id, "t": manifest.tool},
     )
     row = current.one_or_none()

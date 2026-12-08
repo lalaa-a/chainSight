@@ -319,3 +319,63 @@ async def test_sdk_config_returns_the_salt_uncached(client, project) -> None:
     assert body["schema"] == {"current": 1, "accepted": [1]}
     assert body["limits"]["max_batch_events"] == 500
     assert body["server_time"].endswith("Z")
+
+
+# --- review findings -----------------------------------------------------------------------
+
+
+async def test_deeply_nested_body_is_422(client, project) -> None:
+    body = b"[" * 200_000 + b"]" * 200_000
+    r = await client.post("/v1/events", content=body,
+                          headers={**auth(project.agent_key), "Content-Type": "application/json"})  # fmt: skip
+    assert r.status_code == 422
+
+
+async def test_unhashable_type_is_a_rejection_not_a_500(client, project) -> None:
+    r = await post(client, project.agent_key, [{"type": []}, ev.run_started()])
+    assert r.status_code == 202
+    assert r.json()["accepted"] == 1 and r.json()["rejected"][0]["reason"].startswith("unknown_type")
+
+
+async def test_gzip_with_trailing_data_is_422(client, project) -> None:
+    body = gzip.compress(json.dumps({"events": [ev.run_started()]}).encode()) + b"garbage"
+    r = await client.post("/v1/events", content=body, headers={
+        **auth(project.agent_key), "Content-Type": "application/json", "Content-Encoding": "gzip",
+    })  # fmt: skip
+    assert r.status_code == 422
+
+
+async def test_non_ascii_digits_in_headers_are_ignored(client, project) -> None:
+    headers = {**auth(project.agent_key), "X-ChainSight-Dropped": "²".encode("latin-1")}  # isdigit() is True for ²
+    r = await client.post("/v1/events", json={"events": [ev.run_started()]}, headers=headers)
+    assert r.status_code == 202
+
+
+async def test_first_copy_wins_for_a_duplicate_with_different_content(client, db, project) -> None:
+    first = ev.run_started()
+    second = ev.clone(first, seq=99)
+    await post(client, project.agent_key, [first])
+    assert (await post(client, project.agent_key, [second])).json()["duplicates"] == 1
+    assert await count(db, "SELECT seq FROM raw_events") == 1
+
+
+async def test_retried_batch_does_not_count_drops_twice(client, db, project) -> None:
+    batch = [ev.run_started()]
+    await post(client, project.agent_key, batch, **{"X-ChainSight-Dropped": "5"})
+    await post(client, project.agent_key, batch, **{"X-ChainSight-Dropped": "5"})
+    assert await count(db, "SELECT sum(dropped) FROM emitter_stats") == 5
+
+
+async def test_batch_with_several_emitters_records_each(client, db, project) -> None:
+    await post(client, project.agent_key, [ev.run_started(), ev.hop_received(), ev.credential_exchanged()])
+    async with db.connect() as conn:
+        rows = (await conn.execute(text("SELECT emitter_name, events_accepted FROM emitter_stats ORDER BY 1"))).all()
+    assert [tuple(r) for r in rows] == [("billing-agent", 1), ("orders-agent", 1), ("support-agent", 1)]
+
+
+async def test_concurrent_first_manifests_do_not_collide(client, db, project) -> None:
+    import asyncio
+
+    results = await asyncio.gather(*(put_manifest(client, project.tool_key, MANIFEST) for _ in range(4)))
+    assert [r.status_code for r in results] == [200] * 4
+    assert sorted(r.json()["changed"] for r in results) == [False, False, False, True]

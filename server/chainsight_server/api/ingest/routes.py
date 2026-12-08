@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import InterfaceError, OperationalError
 
-from ...auth.keys import KeyResolver, ResolvedKey
+from ...auth.keys import KeyResolver, LookupsExhausted, ResolvedKey
 from ...ingest.manifest import Manifest, store_manifest
 from ...ingest.ratelimit import TokenBuckets, retry_after
 from ...ingest.schemas import ACCEPTED_SCHEMA_VERSIONS, CHAIN_MAX, MAX_EVENT_BYTES, MAX_EVENTS_PER_BATCH, SCHEMA_VERSION
@@ -61,6 +61,9 @@ async def authenticate(request: Request) -> ResolvedKey:
         key = await resolver.resolve(token.strip())
     except _UNAVAILABLE as exc:
         raise Problem(503, "The database is unavailable.", headers={"Retry-After": "2"}) from exc
+    except LookupsExhausted as exc:
+        IngestLimits.check(exc.wait_s)
+        raise  # unreachable: check raises for any positive wait
     if key is None:
         raise _unauthorized("The key is unknown or revoked.")
     return key
@@ -84,7 +87,7 @@ async def _read_body(request: Request, settings: Settings) -> bytes:
     # The wire size cap applies to the bytes as sent, compressed or not.
     too_large = Problem(413, f"The body is larger than {settings.max_batch_bytes_gzip} bytes as sent.")
     declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > settings.max_batch_bytes_gzip:
+    if declared and declared.isascii() and declared.isdigit() and int(declared) > settings.max_batch_bytes_gzip:
         raise too_large
     chunks, size = [], 0
     async for chunk in request.stream():
@@ -106,13 +109,15 @@ async def _read_body(request: Request, settings: Settings) -> bytes:
         raise Problem(413, f"The body is larger than {settings.max_batch_bytes_raw} bytes after decompression.")
     if not inflater.eof:
         raise Problem(422, "The gzip stream is truncated.", errors=[])
+    if inflater.unused_data:
+        raise Problem(422, "Send exactly one gzip member with no trailing data.", errors=[])
     return raw
 
 
 def _parse_batch(body: bytes) -> list[Any]:
     try:
         doc = json.loads(body)
-    except (ValueError, UnicodeDecodeError) as exc:
+    except (ValueError, RecursionError) as exc:  # UnicodeDecodeError is a ValueError
         raise Problem(422, "The body is not valid JSON.", errors=[{"loc": [], "msg": "invalid JSON"}]) from exc
     if not isinstance(doc, dict) or set(doc) != {"events"} or not isinstance(doc["events"], list):
         raise Problem(422, 'The body must be {"events": [...]}.', errors=[{"loc": [], "msg": "expected {events: []}"}])
@@ -126,7 +131,7 @@ def _parse_batch(body: bytes) -> list[Any]:
 def _dropped(request: Request) -> int:
     # Optional telemetry hint: an unreadable value is ignored rather than failing the batch (fail-open).
     value = request.headers.get("x-chainsight-dropped", "0").strip()
-    return int(value) if value.isdigit() and len(value) <= 12 else 0
+    return int(value) if value.isascii() and value.isdigit() and len(value) <= 12 else 0
 
 
 @router.post("/events", status_code=202)

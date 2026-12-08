@@ -9,7 +9,15 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 SCHEMA_VERSION = 1
 ACCEPTED_SCHEMA_VERSIONS = (1,)
@@ -60,15 +68,21 @@ def _printable(value: str) -> str:
 
 
 def _utc_timestamp(value: object) -> object:
-    # RFC 3339 in UTC with a literal Z; fractional seconds optional (ingest-api §8).
-    if isinstance(value, str) and not _RFC3339_UTC.match(value):
+    # RFC 3339 in UTC with a literal Z; fractional seconds optional (ingest-api §8). Only
+    # strings: a number is not a timestamp on this wire, even though pydantic could coerce it.
+    if not isinstance(value, str) or not _RFC3339_UTC.match(value):
         raise ValueError("must be an RFC 3339 UTC timestamp ending in Z, e.g. 2026-12-06T09:14:03.218Z")
-    return value
+    # Parsed here so strict validation (which refuses strings for datetimes) sees a datetime.
+    return datetime.fromisoformat(value[:-1] + "+00:00")
 
 
 def _is_uuid7(value: uuid.UUID) -> uuid.UUID:
     if value.version != 7:
         raise ValueError("must be a UUIDv7")
+    try:
+        uuid7_time(value)  # its embedded time is stored as raw_events.event_ts
+    except (ValueError, OverflowError, OSError):
+        raise ValueError("UUIDv7 timestamp is out of range") from None
     return value
 
 

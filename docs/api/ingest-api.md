@@ -127,7 +127,7 @@ X-ChainSight-Dropped: 0
 |---|---|
 | Body | `{"events": [...]}`, 1 to 500 events |
 | Size | At most 512 KB as sent, compressed or not (`413` above; an uncompressed body is therefore also capped at 512 KB); at most 4 MB after decompression (**Proposed**, zip-bomb guard); each event at most 16 KB serialized (**Proposed**) |
-| `X-ChainSight-Dropped` | Optional non-negative integer: events the SDK dropped since its last successful batch. Recorded as a telemetry gap against the batch's emitter (first valid event's `emitter.name` and `instance_id`; **Proposed**: one batch carries one emitter instance). A value that is not a non-negative integer is ignored rather than failing the batch (**Proposed**, fail-open) |
+| `X-ChainSight-Dropped` | Optional non-negative integer: events the SDK dropped since its last successful batch. Recorded as a telemetry gap against the batch's emitter (first valid event's `emitter.name` and `instance_id`; **Proposed**: one batch carries one emitter instance). A value that is not a non-negative integer is ignored rather than failing the batch (**Proposed**, fail-open). A batch whose events are all duplicates is a retry of a committed batch, so its count is not added again; a batch whose events are all rejected records no count |
 | Ordering | Not required. Events may arrive in any order, in any batch, and repeatedly |
 
 ### Response `202 Accepted`
@@ -462,7 +462,7 @@ The response is `Cache-Control: no-store`: it contains the project's fingerprint
 
 ## 8. Validation rules
 
-Pydantic v2 models with `extra="forbid"` at every level. A model failure rejects that event, never the batch.
+Pydantic v2 models with `extra="forbid"` at every level, validated in strict mode: a value of the wrong JSON type (`"7"` for an integer, a number for a timestamp, a string for a list) is rejected, not coerced. Strings must be valid Unicode (a lone surrogate from a `\ud800` escape is rejected). A model failure rejects that event, never the batch; an unexpected error while validating one event also only rejects that event.
 
 | Field | Rule |
 |---|---|
@@ -528,6 +528,8 @@ Token bucket per API key, enforced in-process on each API replica (limits are th
 | `PUT /v1/tools/{tool}/manifest` | 6 per minute per key |
 | `GET /v1/sdk/config` | 6 per minute per key |
 
+| Key lookups that miss the server's key cache | 50 per second per process, across all callers (protects the database from random well-formed keys, which are checked before any per-key limit can apply) |
+
 Exceeding a limit returns `429` with `Retry-After` (seconds). SDKs back off and keep their bounded queue; events dropped from a full queue are counted in `X-ChainSight-Dropped`.
 
 ## 11. Errors (RFC 9457)
@@ -540,8 +542,8 @@ Responses use `Content-Type: application/problem+json`. Members: `type`, `title`
 | `403` | `forbidden` | Role may not send any event in the batch; tool key used on another tool's manifest |
 | `413` | `payload-too-large` | Body over 512 KB after gzip, over 4 MB decompressed, or an unbounded stream |
 | `415` | `unsupported-media-type` | Not `application/json`, or an unsupported `Content-Encoding` |
-| `422` | `validation-failed` | Body is not `{"events": [...]}`, zero or more than 500 events, or a manifest fails validation; extension member `errors: [{loc, msg}]` |
-| `429` | `rate-limited` | See §10; extension member `retry_after_s` |
+| `422` | `validation-failed` | Body is not valid JSON (including nesting too deep to parse), not one complete gzip member without trailing data, not `{"events": [...]}`, zero or more than 500 events, or a manifest fails validation; extension member `errors: [{loc, msg}]` |
+| `429` | `rate-limited` | See §10; extension member `retry_after_s`. Also when too many unknown keys are being tried (§10) |
 | `503` | `unavailable` | Database unavailable; `Retry-After` set; safe to retry the whole batch |
 
 Per-event problems are never returned as `4xx` when at least one event is valid or duplicate; they are reported in `rejected`.

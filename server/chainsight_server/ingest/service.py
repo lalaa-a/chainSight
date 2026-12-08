@@ -1,6 +1,7 @@
 """Batch ingest: validate, append idempotently, project, record emitter stats (backend-design §3)."""
 
 import json
+import logging
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -14,6 +15,8 @@ from ..auth.keys import ResolvedKey
 from ..projections import project_events
 from .schemas import Event, uuid7_time
 from .validate import ROLE_REASONS, KeyScope, Rejection, validate_event
+
+log = logging.getLogger("chainsight.ingest")
 
 
 @dataclass
@@ -99,7 +102,8 @@ async def _record_stats(
     batch_emitter = (first.emitter.kind, first.emitter.name, first.emitter.instance_id)
     if dropped and batch_emitter not in groups:
         groups[batch_emitter] = []
-    for (kind, name, instance), events in groups.items():
+    # Sorted, like the trace locks, so two batches upserting the same rows cannot deadlock.
+    for (kind, name, instance), events in sorted(groups.items()):
         await conn.execute(
             _STATS,
             {
@@ -117,7 +121,11 @@ async def ingest_batch(
     result = BatchResult()
     valid: list[Event] = []
     for index, raw in enumerate(raw_events):
-        outcome = validate_event(raw, index, scope, now)
+        try:
+            outcome = validate_event(raw, index, scope, now)
+        except Exception:  # a validator bug must cost one event, never the batch
+            log.exception("ingest: unexpected validation error")
+            outcome = Rejection(index, None, "schema_invalid: event could not be validated")
         if isinstance(outcome, Rejection):
             result.rejected.append(outcome)
         else:
@@ -140,7 +148,9 @@ async def ingest_batch(
                 stored.append(e)
                 inserted.discard(e.event_id)
         await project_events(conn, key.project_id, stored, now)
-        await _record_stats(conn, key.project_id, stored, valid[0], dropped, now)
+        # A batch of only duplicates is a retry of one already committed: its drop count is
+        # already recorded, so it is not added twice.
+        await _record_stats(conn, key.project_id, stored, valid[0], dropped if stored else 0, now)
 
     result.accepted = len(stored)
     result.duplicates = len(valid) - len(stored)

@@ -12,6 +12,7 @@ import secrets
 import string
 import time
 import uuid
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -26,6 +27,18 @@ _SECRET_LEN = 32
 _KEY_SHAPE = re.compile(r"^csk_(agent|tool)_([0-9A-Za-z]{32})$")
 _NEGATIVE_TTL_S = 2.0
 _LAST_USED_EVERY_S = 60.0
+_CACHE_MAX = 10_000
+# Database lookups for keys not in the cache, per process: random well-formed keys must not
+# turn into an unbounded query stream before any rate limit applies.
+_LOOKUPS_PER_S = 50.0
+
+
+class LookupsExhausted(Exception):
+    """Too many uncached key lookups right now; the caller answers 429."""
+
+    def __init__(self, wait_s: float) -> None:
+        self.wait_s = wait_s
+        super().__init__(f"retry in {wait_s:.1f}s")
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,15 +91,19 @@ class KeyResolver:
     """Bearer key to project and role, with a small per-process cache.
 
     Positive results are cached for `ttl_s` (revocation therefore takes effect within
-    that time on every replica); unknown keys are cached for 2 s.
+    that time on every replica); unknown keys are cached for 2 s. The cache holds at most
+    10,000 entries (least recently used dropped first), and lookups that miss it are limited
+    to 50 a second per process.
     """
 
     def __init__(self, engine: AsyncEngine, ttl_s: float, clock=time.monotonic) -> None:
         self._engine = engine
         self._ttl = ttl_s
         self._clock = clock
-        self._cache: dict[bytes, tuple[float, ResolvedKey | None]] = {}
+        self._cache: OrderedDict[bytes, tuple[float, ResolvedKey | None]] = OrderedDict()
         self._last_used: dict[uuid.UUID, float] = {}
+        self._lookup_tokens = _LOOKUPS_PER_S
+        self._lookup_at = clock()
 
     async def resolve(self, presented: str) -> ResolvedKey | None:
         match = _KEY_SHAPE.match(presented)
@@ -97,12 +114,24 @@ class KeyResolver:
         cached = self._cache.get(key_hash)
         if cached and cached[0] > now:
             result = cached[1]
+            self._cache.move_to_end(key_hash)
         else:
+            self._spend_lookup(now)
             result = await self._lookup(f"csk_{match[1]}_{match[2][:8]}", key_hash)
             self._cache[key_hash] = (now + (self._ttl if result else _NEGATIVE_TTL_S), result)
+            self._cache.move_to_end(key_hash)
+            while len(self._cache) > _CACHE_MAX:
+                self._cache.popitem(last=False)
         if result:
             await self._touch(result.key_id, now)
         return result
+
+    def _spend_lookup(self, now: float) -> None:
+        self._lookup_tokens = min(_LOOKUPS_PER_S, self._lookup_tokens + (now - self._lookup_at) * _LOOKUPS_PER_S)
+        self._lookup_at = now
+        if self._lookup_tokens < 1:
+            raise LookupsExhausted((1 - self._lookup_tokens) / _LOOKUPS_PER_S)
+        self._lookup_tokens -= 1
 
     async def _lookup(self, prefix: str, key_hash: bytes) -> ResolvedKey | None:
         async with self._engine.connect() as conn:

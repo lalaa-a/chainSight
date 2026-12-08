@@ -207,3 +207,40 @@ def test_rejection_keeps_a_readable_event_id() -> None:
 
 def test_uuid7_time_is_the_embedded_millisecond_timestamp() -> None:
     assert uuid7_time(uuid.UUID(ev.uuid7(1_765_012_440_120))) == datetime(2025, 12, 6, 9, 14, 0, 120000, tzinfo=UTC)
+
+
+# --- inputs that must cost one event, never the batch (review findings) ----------------------
+
+
+@pytest.mark.parametrize("value", [[], {}, 7, None])
+def test_type_that_is_not_a_string(value) -> None:
+    assert reason({**ev.run_started(), "type": value}).startswith("unknown_type")
+
+
+def test_lone_surrogate_is_rejected() -> None:
+    raw = ev.run_started()
+    raw["data"]["label"] = "\ud800"
+    assert reason(raw) == "schema_invalid: strings must be valid Unicode"
+
+
+def test_uuid7_with_an_unrepresentable_timestamp() -> None:
+    raw = ev.clone(ev.run_started(), event_id="ffffffff-ffff-7000-8000-000000000000")
+    assert reason(raw).startswith("schema_invalid: event_id")
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [(("seq",), "7"), (("occurred_at",), 1765000000), (("data", "inbound_credential", "salt_epoch"), 1.0),
+     (("schema_version",), "1"), (("data", "inbound_credential", "scopes"), "openid")],
+)  # fmt: skip
+def test_wrong_types_are_not_coerced(path, value) -> None:
+    raw = ev.run_started()
+    target = raw
+    for part in path[:-1]:
+        target = target[part]
+    target[path[-1]] = value
+    assert isinstance(check(raw), Rejection)
+
+
+def test_strict_mode_still_accepts_json_strings_for_uuids_and_times() -> None:
+    assert not isinstance(check(ev.tool_report(), TOOL), Rejection)

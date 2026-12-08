@@ -411,7 +411,7 @@ Metric names (**Proposed**):
 | Format | `csk_agent_<32 base62>` or `csk_tool_<32 base62>`, generated with `secrets` (192 bits of entropy or more) |
 | Storage | `key_hash = SHA-256(full key)` (32 bytes) and `prefix` = the role prefix plus the first 8 characters of the secret (`csk_agent_7Hq2b9Xa`). A fast hash is appropriate because the secret is high-entropy random, not a password |
 | Lookup | Parse the prefix, select candidate rows `WHERE prefix = :p` (indexed), compare `key_hash` with `hmac.compare_digest`. Wrong prefix shape returns `401` without a query |
-| Cache | In-process cache of `(prefix, hash) → (key_id, project_id, role, bound_name, revoked)` with TTL `KEY_CACHE_TTL_S` (default 10 s; **Proposed**). Revocation is therefore effective within the TTL on every replica; negative results are cached for 2 s |
+| Cache | In-process cache of `(prefix, hash) → (key_id, project_id, role, bound_name, revoked)` with TTL `KEY_CACHE_TTL_S` (default 10 s; **Proposed**). Revocation is therefore effective within the TTL on every replica; negative results are cached for 2 s. The cache holds at most 10,000 entries (least recently used dropped first), and lookups that miss it are limited to 50 a second per process (`429` beyond that) |
 | Revocation | `POST …/keys/{key_id}/revoke` sets `revoked_at`; revoked keys return `401`. Keys are never deleted while events reference them |
 | Roles | `agent` and `tool`; a tool key carries `bound_name` ([ADR-0006](../decisions/0006-role-scoped-ingest-keys.md)) |
 

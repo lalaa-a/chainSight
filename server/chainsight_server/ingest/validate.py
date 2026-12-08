@@ -69,11 +69,18 @@ def validate_event(raw: Any, index: int, key: KeyScope, now: datetime) -> Event 
 
     if not isinstance(raw, dict):
         return reject("schema_invalid: event must be an object")
-    if len(json.dumps(raw, separators=(",", ":"), ensure_ascii=False).encode()) > MAX_EVENT_BYTES:
+    try:
+        serialized = json.dumps(raw, separators=(",", ":"), ensure_ascii=False)
+        size = len(serialized.encode())  # a lone surrogate (from a \ud800 escape) fails here
+    except UnicodeEncodeError:
+        return reject("schema_invalid: strings must be valid Unicode")
+    except (RecursionError, ValueError, TypeError):
+        return reject("schema_invalid: event cannot be serialized")
+    if size > MAX_EVENT_BYTES:
         return reject(f"schema_invalid: event larger than {MAX_EVENT_BYTES} bytes")
 
     event_type = raw.get("type")
-    if event_type not in MODELS:
+    if not isinstance(event_type, str) or event_type not in MODELS:
         return reject(f"unknown_type: {str(event_type)[:64]}")
     version = raw.get("schema_version")
     if isinstance(version, bool) or version not in ACCEPTED_SCHEMA_VERSIONS:
@@ -89,7 +96,9 @@ def validate_event(raw: Any, index: int, key: KeyScope, now: datetime) -> Event 
         return reject("trace_id_required: trace_id is null outside a tool.report without context")
 
     try:
-        event: Event = MODELS[event_type].model_validate(raw)  # type: ignore[assignment]
+        # Strict JSON mode: a wrong-typed field ("7" for an integer, a number for a timestamp)
+        # is rejected rather than coerced (ingest-api §5 schema_invalid).
+        event: Event = MODELS[event_type].model_validate_json(serialized, strict=True)  # type: ignore[assignment]
     except ValidationError as error:
         return reject(f"schema_invalid: {_describe(error)}")
 
