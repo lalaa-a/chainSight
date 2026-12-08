@@ -126,8 +126,8 @@ X-ChainSight-Dropped: 0
 | Item | Rule |
 |---|---|
 | Body | `{"events": [...]}`, 1 to 500 events |
-| Size | At most 512 KB after gzip (`413` above); at most 4 MB after decompression (**Proposed**, zip-bomb guard); each event at most 16 KB serialized (**Proposed**) |
-| `X-ChainSight-Dropped` | Optional non-negative integer: events the SDK dropped since its last successful batch. Recorded as a telemetry gap against the batch's emitter (first event's `emitter.name` and `instance_id`; **Proposed**: one batch carries one emitter instance) |
+| Size | At most 512 KB as sent, compressed or not (`413` above; an uncompressed body is therefore also capped at 512 KB); at most 4 MB after decompression (**Proposed**, zip-bomb guard); each event at most 16 KB serialized (**Proposed**) |
+| `X-ChainSight-Dropped` | Optional non-negative integer: events the SDK dropped since its last successful batch. Recorded as a telemetry gap against the batch's emitter (first valid event's `emitter.name` and `instance_id`; **Proposed**: one batch carries one emitter instance). A value that is not a non-negative integer is ignored rather than failing the batch (**Proposed**, fail-open) |
 | Ordering | Not required. Events may arrive in any order, in any batch, and repeatedly |
 
 ### Response `202 Accepted`
@@ -168,7 +168,7 @@ Rejection reasons (prefix before the colon, **Proposed**):
 |---|---|
 | Key | `(project_id, event_id)` |
 | Semantics | At-least-once delivery is safe: the raw event is inserted with `ON CONFLICT DO NOTHING`; projections are only updated for newly inserted events |
-| Duplicate with different content | Treated as a duplicate; the first copy wins; a warning is logged (**Proposed**) |
+| Duplicate with different content | Treated as a duplicate; the first copy wins, also when both copies are in one batch. The planned warning log is not implemented yet (**Proposed**) |
 | Partial failure | The batch is processed in one transaction. If it fails, nothing is stored and the response is `5xx`; the SDK retries the whole batch |
 | Out-of-order | The projector tolerates any order (`hop.received` before `hop.sent`, `tool.report` before `step.started`, claims before the run starts); see [backend-design.md](../backend/backend-design.md) |
 
@@ -490,6 +490,19 @@ Pydantic v2 models with `extra="forbid"` at every level. A model failure rejects
 | `duration_ms`, `http_status`, `version_*` | Non-negative integers (`http_status` 100 to 599) |
 | `occurred_at`, `received_at`, `expires_at` | RFC 3339 UTC |
 | Enums | Exactly the values in [domain-model §3](../architecture/domain-model.md#3-canonical-enums) and §4 above |
+
+Consistency rules between fields (**Proposed**, enforced as `schema_invalid`):
+
+| Event | Rule |
+|---|---|
+| `tool.report` | `span_id` equals `data.invocation_id`; `parent_span_id` equals `data.step_id`; `trace_id` is null exactly when `data.context` is `missing`, and then `step_id` and `caller.agent` are null too (with context present they are required) |
+| `claim.reported` | `span_id` equals `subject.id` for hop and step claims; a run claim's `subject.id` equals `trace_id`; `subject.id` has the shape of a trace id (run) or span id (hop, step) |
+| `credential.exchanged` | With `data.hop_id`, `span_id` equals it |
+| `hop.received` | `from_agent` is required when `context` is `present` and null when it is `missing` |
+| `hop.sent` | `a2a` (with `message_id`) is required when `protocol` is `a2a`; it may be null for `http` |
+| Timestamps | RFC 3339 with a literal `Z`; fractional seconds optional, up to 6 digits (`2026-12-06T09:14:03Z` and `…03.218Z` are both accepted) |
+
+Order of checks, so the most useful reason is reported: object shape and 16 KB size, `unknown_type`, `unsupported_schema_version`, `forbidden_event_type`, `trace_id_required`, `schema_invalid`, `emitter_mismatch`, `occurred_at_out_of_range`. A batch answers `403` only when every event was refused for the key's role (`forbidden_event_type` or `emitter_mismatch`); a batch whose events all fail for other reasons is `202` with every event in `rejected`, so the SDK drops them instead of retrying.
 
 String caps other than those above default to 128 characters (**Proposed**). Regexes and caps are single-sourced in `chainsight_server/ingest/schemas.py` and exposed through the OpenAPI document.
 

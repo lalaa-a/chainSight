@@ -42,7 +42,7 @@ server/
 | `verdicts` | `findings.graph` (types), standard library | `db`, `projections`, `api` |
 | `db` | `settings` | every other package |
 | `auth` | `db`, `settings` | `api`, `ingest`, `projections` |
-| `projections` | `db`, `verdicts` (provisional verdicts) | `api`, `jobs`, `query` |
+| `projections` | `db`, `verdicts` (provisional verdicts), `ingest.schemas` (event types only) | `api`, `jobs`, `query` |
 | `ingest` | `db`, `projections`, `jobs.queue` (enqueue only), `settings` | `api`, `query` |
 | `query` | `db`, `verdicts`, `findings.graph` (types) | `api`, `ingest`, `projections` |
 | `jobs` | `db`, `projections`, `verdicts`, `findings`, `query` (permissions aggregation helpers only) | `api` |

@@ -10,6 +10,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from . import problems
+from .api.ingest.routes import IngestLimits
+from .api.ingest.routes import router as ingest_router
+from .auth.keys import KeyResolver
 from .db import create_engine
 from .db.migrations import current_revision, head_revision
 from .request_id import RequestIdMiddleware
@@ -25,6 +28,8 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         own_engine = engine is None
         app.state.engine = engine or create_engine(settings)
+        app.state.key_resolver = KeyResolver(app.state.engine, settings.key_cache_ttl_s)
+        app.state.ingest_limits = IngestLimits(settings)
         try:
             yield
         finally:
@@ -35,6 +40,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.state.settings = settings
     app.add_middleware(RequestIdMiddleware)
     problems.install(app)
+    app.include_router(ingest_router)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:
