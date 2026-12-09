@@ -18,6 +18,7 @@ from ...auth.keys import create_api_key
 from ...auth.sessions import User, add_member
 from ...db.projects import create_project
 from ...findings import RULESET_VERSION
+from ...jobs.recompute import after_settings_change
 from ...problems import Problem
 from ...query.models import AgentSeen, ApiKey, CreatedApiKey, ProjectSettings, ProjectSummary, SetupStatus, ToolSeen
 from ...query.runs import iso
@@ -196,11 +197,21 @@ async def patch_settings(body: SettingsPatch, request: Request, access: Access) 
     changes = {k: (sorted(set(v)) if isinstance(v, list) else v)
                for k, v in body.model_dump(exclude_none=True).items()}  # fmt: skip
     async with request.app.state.engine.begin() as conn:
+        # Locked, so two PATCHes compare against each other's result rather than a stale read.
+        await conn.execute(text("SELECT 1 FROM projects WHERE project_id = :p FOR UPDATE"), {"p": access.project_id})
+        before = await _settings(conn, access.project_id)
         if changes:
             assignments = ", ".join(f"{k} = :{k}" for k in changes)  # keys come from the model, not the client
             await conn.execute(text(f"UPDATE projects SET {assignments} WHERE project_id = :p"),
                                {**changes, "p": access.project_id})  # fmt: skip
-        return await _settings(conn, access.project_id)
+        after = await _settings(conn, access.project_id)
+
+        def rules(x: ProjectSettings) -> tuple[set[str], set[str]]:
+            return set(x.sensitive_scope_patterns), set(x.identity_scopes)
+
+        if rules(after) != rules(before):
+            await after_settings_change(conn, access.project_id, datetime.now(UTC))  # findings follow the rules
+        return after
 
 
 # --- setup ------------------------------------------------------------------------------------

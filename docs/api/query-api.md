@@ -317,7 +317,7 @@ Used by the **Settings** screen. Response `ProjectSettings`: `ruleset_version` (
 | `sensitive_scope_patterns` | At most 50 entries, each 1 to 64 characters of `[A-Za-z0-9._:*-]`; defaults `hr:*`, `customers:*`, `payments:*`, `*:admin`, `admin:*`, `*:delete` |
 | `identity_scopes` | At most 50 scope strings; defaults `openid`, `profile`, `email`, `offline_access` |
 
-Shortening `retention_days` takes effect at the next nightly purge. Changing `sensitive_scope_patterns` or `identity_scopes` should enqueue a `recompute_ruleset` job so findings reflect it; that job does not exist yet, so for now a change applies to runs settled after it and to the permissions report at once (**Open**). Lists are stored deduplicated and sorted. Unknown fields, including `ruleset_version`, return `422`. Errors: `403`, `422`.
+Shortening `retention_days` takes effect at the next nightly purge. Changing the set of `sensitive_scope_patterns` or `identity_scopes` enqueues a `recompute_ruleset` job, so retained settled runs get findings under the new settings within moments; the permissions report reflects them at once. Lists are stored deduplicated and sorted. Unknown fields, including `ruleset_version`, return `422`. Errors: `403`, `422`.
 
 ## 13. Authentication
 
