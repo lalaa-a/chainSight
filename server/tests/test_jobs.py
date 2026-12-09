@@ -107,7 +107,7 @@ async def test_expired_lease_is_requeued(db) -> None:
 
 async def test_runner_dead_letters_an_unknown_job_type(db, settings) -> None:
     project = await make_project(db)
-    await _enqueue(db, project.id, type_="purge_retention")
+    await _enqueue(db, project.id, type_="recompute_ruleset")
     clock = [T0]
     runner = Runner(db, settings, "w1", clock=lambda: clock[0], rng=random.Random(1))
     for _ in range(3):

@@ -116,7 +116,7 @@ CREATE TABLE raw_events (
     PRIMARY KEY (project_id, event_id)             -- ingest idempotency key
 );
 CREATE INDEX raw_events_trace_idx    ON raw_events (project_id, trace_id, occurred_at) WHERE trace_id IS NOT NULL;
-CREATE INDEX raw_events_received_brin ON raw_events USING brin (received_at);
+CREATE INDEX raw_events_received_idx ON raw_events (project_id, received_at);   -- retention purge per project
 
 CREATE TABLE agents (
     project_id      uuid NOT NULL REFERENCES projects (project_id) ON DELETE CASCADE,
@@ -687,12 +687,12 @@ erDiagram
 
 ## 9. Retention and purge
 
-Retention is per project (`projects.retention_days`, default 14, 1 to 365; [ADR-0013](../decisions/0013-metadata-only-privacy-model.md)). The `purge_retention` job runs nightly per project and works in small transactions so it never blocks ingest.
+Retention is per project (`projects.retention_days`, default 14, 1 to 365; [ADR-0013](../decisions/0013-metadata-only-privacy-model.md)). The `purge_retention` job runs once a day per project (the worker's hourly housekeeping queues it when the project has no job for today's UTC date in any status) and works in small transactions so it never blocks ingest: each run of the job deletes at most one batch per table in one transaction and re-queues itself at once while any batch came back full (`jobs/retention.py`).
 
 | Data | Rule | Mechanism |
 |---|---|---|
 | Runs and everything below them (`hops`, `steps`, `claims`, `invocations`, `evidence`, run-scoped `findings`) | `state = 'settled'` and `last_ingest_at < now() − retention_days` | `DELETE FROM runs WHERE (project_id, trace_id) IN (… LIMIT 500)`, repeated; `ON DELETE CASCADE` removes children. Uses `runs_purge_idx` |
-| `raw_events` | `received_at < now() − retention_days` | Batched delete (`LIMIT 10000` per statement); later `DROP PARTITION` |
+| `raw_events` | `received_at < now() − retention_days`, and the event's run no longer exists (events of a kept run stay with it: re-settling and exports read them) | Batched delete (`LIMIT 10000` per statement, `raw_events_received_idx`); later `DROP PARTITION` |
 | Unlinked tool reports (`invocations.trace_id IS NULL`) | `ingested_at < now() − retention_days` | Batched delete; the corresponding `raw_events` go with the previous row |
 | `emitter_stats` | `bucket < now() − retention_days` | Batched delete |
 | `permission_usage_daily`, `agent_usage_daily` | `day < today − max(retention_days, 35)` (**Proposed**) | Delete. They hold per-agent per-scope counts only, no trace ids, so they can outlive runs to keep the 30-day report valid when retention is shorter |
@@ -700,7 +700,7 @@ Retention is per project (`projects.retention_days`, default 14, 1 to 365; [ADR-
 | `jobs` | `status IN ('succeeded','dead') AND finished_at < now() − 7 days` | Delete |
 | Project-level `findings` | Replaced nightly; removed with the project | n/a |
 
-Open runs are never purged directly; settlement (at most 15 minutes after start) makes them eligible. Purged runs are gone: there is no tombstone, and `GET …/runs/{trace_id}` returns `404`. Lowering `retention_days` takes effect at the next nightly purge. Deleting a project cascades through every table.
+Run and unlinked-report deletes take `FOR UPDATE SKIP LOCKED` and repeat their predicate on the outer `DELETE`, so a run that a late event re-opens mid-purge is kept. One purge per project runs at a time (advisory lock). Known gap: after `retention_days` is lowered and raised again, `aggregate_permissions` may rebuild a day the earlier, shorter retention already purged runs from (**Open**). Open runs are never purged directly; settlement (at most 15 minutes after start) makes them eligible. Purged runs are gone: there is no tombstone, and `GET …/runs/{trace_id}` returns `404`. Lowering `retention_days` takes effect at the next nightly purge. Deleting a project cascades through every table.
 
 ### Partitioning path for `raw_events`
 
@@ -709,7 +709,7 @@ Open runs are never purged directly; settlement (at most 15 minutes after start)
 1. Create `raw_events_p` `PARTITION BY RANGE (event_ts)` with primary key `(project_id, event_id, event_ts)`. Uniqueness semantics are unchanged because `event_ts` is a pure function of `event_id` (§3).
 2. Create monthly partitions (the worker's nightly job creates the next two); copy data per month during a maintenance window; swap names in one transaction.
 3. Retention then drops whole partitions older than the longest project retention and falls back to row deletes for the partially expired oldest ones.
-4. Indexes are created per partition (`raw_events_trace_idx`; the BRIN on `received_at` is kept).
+4. Indexes are created per partition (`raw_events_trace_idx`, `raw_events_received_idx`).
 
 No application change is needed: the code writes `event_ts` from day one.
 

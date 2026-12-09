@@ -250,9 +250,12 @@ GROUP BY emitter_name ORDER BY emitter_name
 
 async def run_detail(conn: AsyncConnection, project_id: uuid.UUID, trace_id: str) -> RunDetail | None:
     loaded = await load(conn, project_id, trace_id)
-    if loaded is None:
-        return None
+    return None if loaded is None else await run_detail_of(conn, project_id, loaded)
+
+
+async def run_detail_of(conn: AsyncConnection, project_id: uuid.UUID, loaded: Loaded) -> RunDetail:
     run = loaded.run
+    trace_id = run.trace_id
     hop_order, step_order = causal_order(loaded)
     names = sorted({run.root_agent, *loaded.run.chain, *run.tools} - {None})
     gaps = [TelemetryGap(emitter=g.emitter_name, dropped=g.dropped) for g in await conn.execute(_GAPS, {
@@ -275,6 +278,10 @@ async def hop_detail(conn: AsyncConnection, project_id: uuid.UUID, trace_id: str
     loaded = await load(conn, project_id, trace_id)
     if loaded is None or hop_id not in loaded.hops:
         return None
+    return hop_detail_of(loaded, hop_id)
+
+
+def hop_detail_of(loaded: Loaded, hop_id: str) -> HopDetail:
     h = loaded.hops[hop_id]
     x = _json(h["exchange"])
     downstream = []
@@ -317,6 +324,10 @@ async def step_detail(conn: AsyncConnection, project_id: uuid.UUID, trace_id: st
     loaded = await load(conn, project_id, trace_id)
     if loaded is None or step_id not in loaded.steps:
         return None
+    return step_detail_of(loaded, step_id)
+
+
+def step_detail_of(loaded: Loaded, step_id: str) -> StepDetail:
     s = loaded.steps[step_id]
     invs = loaded.invocations.get(step_id) or []
     attempts = [AgentAttempt(attempt=a["attempt"], started_at=a["started_at"], credential=credential(a["credential"]),

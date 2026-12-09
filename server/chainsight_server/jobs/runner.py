@@ -20,6 +20,8 @@ from . import queue
 from .permissions import JOB_TYPE as AGGREGATE
 from .permissions import aggregate_day
 from .queue import Job
+from .retention import JOB_TYPE as PURGE
+from .retention import purge_batch, schedule_daily
 from .settle import settle_run, settle_window
 
 log = logging.getLogger(__name__)
@@ -39,7 +41,11 @@ async def _aggregate(conn: AsyncConnection, job: Job, settings: Settings, now: d
     return None
 
 
-HANDLERS: dict[str, Handler] = {"settle_run": _settle, AGGREGATE: _aggregate}
+async def _purge(conn: AsyncConnection, job: Job, settings: Settings, now: datetime) -> datetime | None:
+    return now if await purge_batch(conn, job.project_id, now) else None
+
+
+HANDLERS: dict[str, Handler] = {"settle_run": _settle, AGGREGATE: _aggregate, PURGE: _purge}
 
 
 def utcnow() -> datetime:
@@ -103,6 +109,7 @@ class Runner:
                     async with self.engine.begin() as conn:
                         await queue.purge_finished(conn, now)
                         await purge_expired_sessions(conn, now, self.settings.session_idle_ttl_s)
+                        await schedule_daily(conn, now.astimezone(UTC).date(), now)
                     last_purge = now
             except Exception:  # the database may be briefly unavailable: keep polling
                 log.exception("jobs: poll failed")
