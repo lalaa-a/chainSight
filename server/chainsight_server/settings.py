@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     # NoDecode: read the variable as a plain comma-separated string, not JSON.
     allowed_origins: Annotated[list[str], NoDecode]
     cookie_secure: bool = True
+    # Peers whose X-Forwarded-For is believed (the dashboard BFF), for per-IP login throttling.
+    trusted_proxy_ips: Annotated[list[str], NoDecode] = []
     session_idle_ttl_s: int = Field(43200, ge=60)
     session_absolute_ttl_s: int = Field(604800, ge=60)
     key_cache_ttl_s: int = Field(10, ge=0)
@@ -44,7 +46,7 @@ class Settings(BaseSettings):
     bootstrap_admin_password: str | None = None
     metrics_enabled: bool = True
 
-    @field_validator("allowed_origins", mode="before")
+    @field_validator("allowed_origins", "trusted_proxy_ips", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:
         if isinstance(value, str):

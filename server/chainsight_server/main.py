@@ -10,9 +10,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from . import problems
+from .admin import bootstrap_admin
+from .api.admin.auth import router as auth_router
 from .api.ingest.routes import IngestLimits
 from .api.ingest.routes import router as ingest_router
 from .auth.keys import KeyResolver
+from .auth.passwords import WeakPassword, warm_up
+from .auth.sessions import LoginThrottle
 from .db import create_engine
 from .db.migrations import current_revision, head_revision
 from .request_id import RequestIdMiddleware
@@ -30,6 +34,19 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         app.state.engine = engine or create_engine(settings)
         app.state.key_resolver = KeyResolver(app.state.engine, settings.key_cache_ttl_s)
         app.state.ingest_limits = IngestLimits(settings)
+        app.state.login_throttle = LoginThrottle()
+        await warm_up()
+        if not settings.trusted_proxy_ips and settings.cookie_secure:
+            log.warning("CHAINSIGHT_TRUSTED_PROXY_IPS is empty: if sign-ins come through the dashboard BFF they all "
+                        "share one IP, and five failures anywhere block every sign-in for 15 minutes")  # fmt: skip
+        try:
+            async with app.state.engine.begin() as conn:
+                if await bootstrap_admin(conn, settings):
+                    log.info("created the bootstrap admin user")
+        except WeakPassword as exc:
+            log.error("bootstrap admin not created: %s", exc)
+        except Exception:  # an unmigrated database must not stop the API; /readyz reports it
+            log.warning("bootstrap admin: skipped", exc_info=True)
         try:
             yield
         finally:
@@ -41,6 +58,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.add_middleware(RequestIdMiddleware)
     problems.install(app)
     app.include_router(ingest_router)
+    app.include_router(auth_router)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:

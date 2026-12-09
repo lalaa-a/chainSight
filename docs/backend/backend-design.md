@@ -440,13 +440,13 @@ Metric names (**Proposed**):
 
 | Item | Design (**Proposed** unless the ADR states otherwise) |
 |---|---|
-| Passwords | argon2id with the library's default cost parameters (assumption: the `argon2-cffi` package; parameters to be reviewed against OWASP guidance before launch); minimum length 12; a dummy hash is verified for unknown emails to equalize timing |
+| Passwords | argon2id with the library's default cost parameters (`argon2-cffi`; parameters to be reviewed against OWASP guidance before launch); minimum length 12, maximum 1024 (bounds hashing work); hashing runs in a worker thread; a dummy hash is verified for unknown emails to equalize timing |
 | Session token | 32 random bytes (`secrets.token_urlsafe(32)`) in cookie `cs_session`; the database stores only its SHA-256 (`sessions.session_id`) |
 | Cookie attributes | `HttpOnly; Secure` (`Secure` off only when `COOKIE_SECURE=false` for local development); `SameSite=Lax`; `Path=/` |
 | Lifetime | 12 h idle timeout, 7 days absolute (`SESSION_IDLE_TTL_S`, `SESSION_ABSOLUTE_TTL_S`); `last_seen_at` updated at most once a minute |
 | CSRF | `SameSite=Lax` plus an `Origin` check on every `POST`, `PATCH`, `PUT`, `DELETE`: `Origin` (or, if absent, the `Referer` origin) must be in `ALLOWED_ORIGINS`, else `403 csrf`. Bodies must be `application/json`, which a cross-site HTML form cannot send. The BFF forwards the browser's `Origin`. A double-submit token is not used because the BFF would have to proxy it for no extra protection against the same-site threat model |
-| Login throttling | 5 failures per 15 minutes per email and per client IP, in an in-memory limiter (per replica, so a restart resets it) |
-| First user | `python -m chainsight_server.admin create-user --email … ` (password read from a prompt), or `BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_PASSWORD` on an empty database. There is no public signup in v1 |
+| Login throttling | 5 failures per 15 minutes per email and per client IP, in an in-memory limiter (per replica, so a restart resets it). Each attempt is counted before the password check (so a parallel burst gets no more than five guesses), and a success clears the email's count and gives back its IP attempt. At most four password verifications run at once per replica. Accepted risk: five wrong passwords for a known email lock that user out for 15 minutes, and an attacker can repeat it; v1 accepts this for a small, internal user base. The client IP is the direct peer, or the last `X-Forwarded-For` entry when the peer is in `CHAINSIGHT_TRUSTED_PROXY_IPS` |
+| First user | `python -m chainsight_server.admin create-user --email … --name …` (password read from a prompt, or one line on stdin), or `BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_PASSWORD` on an empty database (checked under a table lock at API start). `create-project --slug … --name … --owner <email>` and `create-key --project … --role agent\|tool --name … [--tool …]` cover the rest of setup until the admin API (WS2-14) lands. There is no public signup in v1 |
 | Authorization | `memberships.role` `owner` or `member`; project routes resolve the project by slug and require a membership row; non-members get `404` |
 
 ## 15. Configuration
@@ -463,6 +463,7 @@ Metric names (**Proposed**):
 | `CHAINSIGHT_PUBLIC_INGEST_URL` | required | Returned as `SetupStatus.ingest_url` |
 | `CHAINSIGHT_ALLOWED_ORIGINS` | required | Comma-separated origins for the CSRF check |
 | `CHAINSIGHT_COOKIE_SECURE` | `true` | |
+| `CHAINSIGHT_TRUSTED_PROXY_IPS` | empty | Comma-separated peer IPs (the BFF) whose `X-Forwarded-For` gives the client IP for login throttling (**Proposed**). Without it every login seen through the BFF shares one IP, so five failures anywhere would block all sign-ins for 15 minutes |
 | `CHAINSIGHT_SESSION_IDLE_TTL_S` | `43200` | |
 | `CHAINSIGHT_SESSION_ABSOLUTE_TTL_S` | `604800` | |
 | `CHAINSIGHT_KEY_CACHE_TTL_S` | `10` | |
