@@ -1,0 +1,53 @@
+# ChainSight server
+
+> **Status:** In progress for Round 2 · **Owner:** WS2
+
+The ingest, query and worker service ([backend design](../docs/backend/backend-design.md)). One FastAPI codebase, run as an API process and a worker process, on PostgreSQL 16.
+
+## What is built
+
+| Task | Part | State |
+|---|---|---|
+| WS2-01 | Settings, app factory, `/healthz`, `/readyz`, problem+json errors, `X-Request-ID`, Alembic with the full schema | Done |
+
+Task list: [implementation plan §3.2](../docs/plan/implementation-plan.md#32-ws2---ingest-and-findings).
+
+## Run the tests
+
+Needs [uv](https://docs.astral.sh/uv/) and Docker.
+
+```bash
+docker run -d --name chainsight-pg-test -e POSTGRES_USER=chainsight -e POSTGRES_PASSWORD=chainsight \
+  -e POSTGRES_DB=chainsight -p 127.0.0.1:55432:5432 postgres:16-alpine
+cd server
+uv sync
+uv run pytest            # creates and drops its own database on that server
+uv run ruff check && uv run ruff format --check
+```
+
+Point the tests at another server with `CHAINSIGHT_TEST_ADMIN_URL=postgresql://user:pass@host:5432/db`.
+
+## Run the API
+
+```bash
+export CHAINSIGHT_DATABASE_URL=postgresql+asyncpg://chainsight:chainsight@127.0.0.1:55432/chainsight
+export CHAINSIGHT_PUBLIC_INGEST_URL=http://localhost:8000
+export CHAINSIGHT_ALLOWED_ORIGINS=http://localhost:3000
+uv run alembic upgrade head          # migrations are a separate step, never run by the API
+uv run uvicorn chainsight_server.main:app --reload
+```
+
+Configuration: [backend-design §15](../docs/backend/backend-design.md#15-configuration).
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `chainsight_server/main.py` | App factory and health endpoints |
+| `chainsight_server/settings.py` | `CHAINSIGHT_*` environment variables |
+| `chainsight_server/problems.py` | RFC 9457 error responses |
+| `chainsight_server/db/` | Engine (UTC sessions) and Alembic helpers |
+| `migrations/` | Alembic revisions; the first one is the DDL from [database-schema.md](../docs/backend/database-schema.md) verbatim |
+| `tests/` | pytest against a real PostgreSQL |
+
+The code uses explicit SQL rather than ORM models ([database-schema §10](../docs/backend/database-schema.md#10-alembic-conventions)).

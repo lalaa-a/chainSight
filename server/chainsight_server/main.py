@@ -1,0 +1,69 @@
+"""FastAPI app factory: `uvicorn chainsight_server.main:app` (backend-design §2)."""
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from . import problems
+from .db import create_engine
+from .db.migrations import current_revision, head_revision
+from .request_id import RequestIdMiddleware
+from .settings import Settings, get_settings
+
+log = logging.getLogger("chainsight.api")
+
+
+def create_app(settings: Settings | None = None, engine: AsyncEngine | None = None) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        own_engine = engine is None
+        app.state.engine = engine or create_engine(settings)
+        try:
+            yield
+        finally:
+            if own_engine:
+                await app.state.engine.dispose()
+
+    app = FastAPI(title="ChainSight", version="0.1.0", lifespan=lifespan)
+    app.state.settings = settings
+    app.add_middleware(RequestIdMiddleware)
+    problems.install(app)
+
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> dict[str, str]:
+        """Liveness: the process is up. No database call."""
+        return {"status": "ok"}
+
+    @app.get("/readyz", include_in_schema=False)
+    async def readyz(request: Request) -> JSONResponse:
+        """Readiness: the database answers and its schema is at the expected head."""
+        expected = head_revision()
+        try:
+            async with request.app.state.engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+                current = await current_revision(conn)
+        except Exception:
+            log.warning("readiness check: database unavailable", exc_info=True)
+            return problems.problem_response(request, 503, "The database is unavailable.", headers={"Retry-After": "2"})
+        if current != expected:
+            return problems.problem_response(
+                request, 503, f"Database schema is at {current or 'no revision'}; expected {expected}."
+            )
+        return JSONResponse({"status": "ready", "revision": current})
+
+    return app
+
+
+def __getattr__(name: str) -> FastAPI:
+    # `chainsight_server.main:app` builds the app lazily, so importing this module
+    # (tests, tooling) does not require the environment variables.
+    if name == "app":
+        return create_app()
+    raise AttributeError(name)

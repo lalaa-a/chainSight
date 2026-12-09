@@ -77,7 +77,7 @@ Note: `web/AGENTS.md` says this Next.js version (16.x) has breaking changes; rea
 
 ### Server and SDK
 
-`server/` (FastAPI API and worker), `sdk/python/` (the `chainsight` package), `demo/` and `deploy/` (Docker Compose) arrive in Phase 2 ([roadmap](docs/plan/roadmap.md)). Planned Python tooling (Proposed): Python 3.11 or newer, `ruff` for lint and format, `pytest` for tests.
+`server/` (FastAPI API and worker) uses Python 3.12 or newer, [uv](https://docs.astral.sh/uv/), `ruff` and `pytest`; setup and tests are in [server/README.md](server/README.md). `sdk/python/` (the `chainsight` package), `demo/` and `deploy/` (Docker Compose) arrive later in Phase 2 ([roadmap](docs/plan/roadmap.md)).
 
 ## Issue labels
 
