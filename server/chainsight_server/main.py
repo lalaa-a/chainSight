@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from . import problems
 from .admin import bootstrap_admin
 from .api.admin.auth import router as auth_router
+from .api.admin.projects import router as admin_router
 from .api.ingest.routes import IngestLimits
 from .api.ingest.routes import router as ingest_router
 from .api.query.routes import router as query_router
@@ -61,6 +62,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(ingest_router)
     app.include_router(auth_router)
     app.include_router(query_router)
+    app.include_router(admin_router)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:

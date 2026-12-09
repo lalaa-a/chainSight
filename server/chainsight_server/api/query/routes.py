@@ -40,7 +40,7 @@ ORDER BY p.created_at DESC, p.slug
 """)
 
 
-async def _projects(request: Request, user: User, slug: str | None = None) -> list[ProjectSummary]:
+async def project_summaries(request: Request, user: User, slug: str | None = None) -> list[ProjectSummary]:
     out: dict[str, ProjectSummary] = {}
     async with request.app.state.engine.connect() as conn:
         rows = await conn.execute(_PROJECTS, {"u": user.user_id, "slug": slug,
@@ -57,13 +57,13 @@ async def _projects(request: Request, user: User, slug: str | None = None) -> li
 @router.get("/projects")
 async def projects(request: Request, user: Annotated[User, Depends(current_user)]) -> list[ProjectSummary]:
     """Projects the user belongs to, newest first."""
-    found = await _projects(request, user)
+    found = await project_summaries(request, user)
     return found
 
 
 @router.get("/projects/{project}")
 async def project(request: Request, access: Access) -> ProjectSummary:
-    [found] = await _projects(request, access.user, access.slug)
+    [found] = await project_summaries(request, access.user, access.slug)
     return found
 
 
