@@ -41,7 +41,7 @@ from ..verdicts import ClaimedEffect, ToolEffect, step_verdict
 Row = dict[str, Any]
 
 
-def _iso(t: datetime) -> str:
+def iso(t: datetime) -> str:
     return t.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
@@ -136,7 +136,7 @@ def apply_event(rows: RunRows, event: Event, received_at: datetime) -> None:
                 rows.hop(d.hop_id)["exchange"] = {
                     "method": d.method, "audience": d.audience, "subject_fp": d.subject_fp,
                     "requested_scopes": _scopes(d.requested_scopes), "granted_scopes": _scopes(d.granted_scopes),
-                    "result_fp": d.result_fp, "at": _iso(event.occurred_at),
+                    "result_fp": d.result_fp, "at": iso(event.occurred_at),
                 }  # fmt: skip
         case StepStarted():
             _step_started(rows, event)
@@ -223,12 +223,12 @@ def _step_started(rows: RunRows, e: StepStarted) -> None:
         (a["attempt"] for a in step["agent_attempts"] if a["started_at"] is not None), default=d.attempt
     )
     step.update(hop_id=e.parent_span_id, agent=e.emitter.name, agent_seen=True, tool=d.tool, operation=d.operation)
-    _merge_attempt(step, d.attempt, started_at=_iso(e.occurred_at), credential=d.credential.model_dump(mode="json"))
+    _merge_attempt(step, d.attempt, started_at=iso(e.occurred_at), credential=d.credential.model_dump(mode="json"))
     if first_seen:  # values of the lowest attempt
         step.update(
             resource_ref=d.resource_ref,
             idempotency_key_hash=d.idempotency_key_hash,
-            outbound_credential=d.credential.model_dump(mode="json"),
+            outbound_credential={**d.credential.model_dump(mode="json"), "reported_kind": d.credential.kind},
             started_at=e.occurred_at,
             started_seq=e.seq,
             started_instance=e.emitter.instance_id,
@@ -360,6 +360,9 @@ def derive_hop(rows: RunRows, hop: Row) -> None:
 
 
 def derive_step(rows: RunRows, step: Row) -> None:
+    cred = step["outbound_credential"]
+    if cred is not None:  # settlement may have marked it `shared`; start again from the SDK's report
+        step["outbound_credential"] = {**cred, "kind": cred.get("reported_kind", cred["kind"])}
     invs = sorted((i for i in rows.invocations if i["step_id"] == step["step_id"]), key=_inv_order)
     succeeded = [i for i in invs if i["outcome"] == "succeeded"]
     step["outcome"] = "succeeded" if succeeded else (invs[-1]["outcome"] if invs else "unknown")

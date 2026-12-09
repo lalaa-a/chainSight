@@ -194,7 +194,7 @@ stateDiagram-v2
 
 Debounced settle job:
 
-1. Every ingest batch upserts one queued `settle_run` job per touched run with `run_after = now() + settle_after_s` (`ON CONFLICT … DO UPDATE SET run_after = EXCLUDED.run_after` on the partial unique index of queued jobs).
+1. Every ingest batch upserts one queued `settle_run` job per touched run with `run_after = least(now() + settle_after_s, started_at + SETTLE_MAX_AGE_S)` (`ON CONFLICT … DO UPDATE SET run_after = EXCLUDED.run_after` on the partial unique index of queued jobs). The cap matters: without it a run that never goes quiet would push its job back forever and miss the 15-minute condition.
 2. The worker claims the job and locks the run row (`SELECT … FOR UPDATE`).
 3. It evaluates the conditions against `now()` and `last_ingest_at`:
 
@@ -204,8 +204,10 @@ Debounced settle job:
 | Quiet for 120 s (`SETTLE_QUIET_S`) | `last_ingest_at + 120 s` |
 | 15 min since `started_at` (`SETTLE_MAX_AGE_S`) | `started_at + 15 min` |
 
-4. If none holds yet, the job re-queues itself at the earliest eligible time (at least 1 s ahead) and exits.
-5. Otherwise it settles in one transaction: link unmatched exchanges; classify credential kinds (`forwarded`, `shared`); build the `RunGraph`; compute verdicts; `findings.evaluate`; compute status; replace findings; write summary columns; set `state = 'settled'`, `settled_at`. Then it upserts a project-level `aggregate_permissions` job for today (deduplicated).
+4. If none holds yet, the job re-queues itself at the earliest eligible time (at least 1 s ahead) and exits. Re-queueing this way does not count as an attempt.
+5. Otherwise it settles in one transaction: link unmatched exchanges; classify credential kinds (`forwarded`, `shared`); build the `RunGraph`; compute verdicts; `findings.evaluate`; compute status; replace findings; write summary columns; set `state = 'settled'`, `settled_at`. Then it upserts a project-level `aggregate_permissions` job for today (deduplicated; from WS2-13, when that handler exists).
+
+Run-level `shared`: an outbound credential of kind `own` (on a hop or a step) whose fingerprint two or more different agents of the run use as their own. Its kind becomes `shared` on every such hop and step.
 
 Findings are replaced atomically (delete run-scoped rows and insert the new set in one transaction) and keep their `finding_id`s because those are a pure function of the finding's subject and key.
 
@@ -242,6 +244,9 @@ RETURNING *;
 | Failure | Handler exception: `last_error` stored (message only), `status = 'queued'`, `run_after = now() + backoff` where backoff is `min(30 s × 2^(attempts − 1), 15 min)` with ±20 % jitter (**Proposed**); at `max_attempts` (default 5) `status = 'dead'` and a metric/log alert |
 | Crash | A job `running` longer than `JOB_LEASE_S` (default 120) is re-queued by the claim loop (`status = 'running' AND locked_at < now() − lease`) |
 | Idempotency | Handlers are safe to run twice: they rebuild derived state from stored rows |
+| Lease ownership | `succeed`, `fail` and re-queue act only while the claim still holds the row (`status = 'running'`, same `locked_by` and `attempts`); a worker whose lease expired drops its result. A worker claims no more jobs than it can start at once, so a lease never runs out while a job waits for a slot |
+| Debounce vs backoff | An ingest batch moves a queued settle job later, never earlier than a failed job's backoff |
+| Re-queue with a queued twin | Only one queued job may exist per key, so a running job that must go back in the queue (failure, lease expiry, "run later") merges into a queued twin if one exists: the twin keeps the earlier `run_after` and the higher `attempts`, and the running row is deleted |
 | Dedupe | Partial unique index on `(project_id, type, dedupe_key) WHERE status = 'queued'` |
 | Concurrency | `WORKER_CONCURRENCY` asyncio tasks per worker (default 4); the run row lock serializes work on one run |
 
