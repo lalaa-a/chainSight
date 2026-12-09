@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from ..auth.keys import ResolvedKey
+from ..jobs.queue import enqueue_settle
 from ..projections import project_events
 from .schemas import Event, uuid7_time
 from .validate import ROLE_REASONS, KeyScope, Rejection, validate_event
@@ -115,7 +116,14 @@ async def _record_stats(
 
 
 async def ingest_batch(
-    engine: AsyncEngine, key: ResolvedKey, raw_events: list[Any], dropped: int, now: datetime
+    engine: AsyncEngine,
+    key: ResolvedKey,
+    raw_events: list[Any],
+    dropped: int,
+    now: datetime,
+    *,
+    settle_max_age_s: int = 900,
+    job_max_attempts: int = 5,
 ) -> BatchResult:
     scope = KeyScope(role=key.role, bound_name=key.bound_name, retention_days=key.retention_days)
     result = BatchResult()
@@ -148,6 +156,9 @@ async def ingest_batch(
                 stored.append(e)
                 inserted.discard(e.event_id)
         await project_events(conn, key.project_id, stored, now)
+        # Debounced settle job per touched run (backend-design §5).
+        await enqueue_settle(conn, key.project_id, [e.trace_id for e in stored if e.trace_id], now,
+                             settle_max_age_s, job_max_attempts)  # fmt: skip
         # A batch of only duplicates is a retry of one already committed: its drop count is
         # already recorded, so it is not added twice.
         await _record_stats(conn, key.project_id, stored, valid[0], dropped if stored else 0, now)

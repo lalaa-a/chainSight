@@ -143,7 +143,9 @@ async def post_events(request: Request, key: Key) -> JSONResponse:
     limits.check(limits.key_events.take(key.key_id, len(events)))
     limits.check(limits.project_events.take(key.project_id, len(events)))
     try:
-        result = await ingest_batch(request.app.state.engine, key, events, _dropped(request), datetime.now(UTC))
+        result = await ingest_batch(request.app.state.engine, key, events, _dropped(request), datetime.now(UTC),
+                                    settle_max_age_s=settings.settle_max_age_s,
+                                    job_max_attempts=settings.job_max_attempts)  # fmt: skip
     except AllEventsForbidden as exc:
         raise Problem(
             403, exc.rejected[0].reason.split(": ", 1)[-1], title="Key role cannot send these events"

@@ -266,7 +266,7 @@ CREATE TABLE steps (
     idempotency_key_hash  text CHECK (idempotency_key_hash ~ '^[0-9a-f]{64}$'),
     required_scopes       text[] NOT NULL DEFAULT '{}',
     attempts              integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-    outbound_credential   jsonb,                                    -- attempt 1, CredentialView + salt_epoch
+    outbound_credential   jsonb,                                    -- attempt 1, CredentialView + salt_epoch + reported_kind
     agent_attempts        jsonb NOT NULL DEFAULT '[]'::jsonb,       -- [{attempt, started_at, credential, result, http_status, duration_ms}]
     claim                 text CHECK (claim IN ('running','completed','failed','indeterminate')),
     outcome               text NOT NULL DEFAULT 'unknown'
