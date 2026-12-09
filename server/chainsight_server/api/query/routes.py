@@ -5,11 +5,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from ...auth.sessions import User
 from ...problems import Problem
 from ...query.detail import hop_detail, run_detail, step_detail
+from ...query.export import export_run
 from ...query.models import (
     FindingCode,
     HopDetail,
@@ -145,3 +147,21 @@ async def permissions(
         # One snapshot for the usage, agent and findings reads (an aggregation may commit in between).
         await conn.execution_options(isolation_level="REPEATABLE READ")
         return await permissions_report(conn, access.project_id, window, datetime.now(UTC))
+
+
+@router.get("/projects/{project}/runs/{trace_id}/export")
+async def export(request: Request, access: Access, trace_id: TraceId) -> JSONResponse:
+    """The run, its hops and steps, with a SHA-256 over their canonical JSON (query-api §8)."""
+    _ids(trace_id)
+    async with request.app.state.engine.connect() as conn:
+        await conn.execution_options(isolation_level="REPEATABLE READ")  # one snapshot of the run
+        bundle = await export_run(conn, access.project_id, access.slug, trace_id, datetime.now(UTC))
+    if bundle is None:
+        raise _not_found("run")
+    return JSONResponse(
+        bundle,
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="chainsight-{trace_id}.json"',
+        },
+    )

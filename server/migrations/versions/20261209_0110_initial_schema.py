@@ -106,7 +106,7 @@ CREATE TABLE raw_events (
     PRIMARY KEY (project_id, event_id)             -- ingest idempotency key
 );
 CREATE INDEX raw_events_trace_idx    ON raw_events (project_id, trace_id, occurred_at) WHERE trace_id IS NOT NULL;
-CREATE INDEX raw_events_received_brin ON raw_events USING brin (received_at);
+CREATE INDEX raw_events_received_idx ON raw_events (project_id, received_at);   -- retention purge per project
 
 CREATE TABLE agents (
     project_id      uuid NOT NULL REFERENCES projects (project_id) ON DELETE CASCADE,

@@ -257,7 +257,7 @@ Used by the **Verification** screen (claim next to the tool's confirmation). Res
 
 Used by the **Run chain** screen's export action and the permissions workflow for reviewers. Response `EvidenceBundle`: `bundle_version` (`1`), `generated_at`, `project` (slug), `run` (`RunDetail`), `hops` (`HopDetail[]`), `steps` (`StepDetail[]`) and `sha256`. Headers: `Content-Disposition: attachment; filename="chainsight-<trace_id>.json"`, `Cache-Control: no-store`.
 
-`sha256` is the lowercase hex SHA-256 of the canonical JSON of the object `{bundle_version, generated_at, project, run, hops, steps}`. Canonical JSON (**Proposed**): UTF-8, object keys sorted, no insignificant whitespace, no non-ASCII escaping, integers only (no floats exist in the schema). To verify, delete `sha256`, canonicalize, hash, compare. The hash detects accidental change; it is not a signature (signed bundles are a later option). Exporting an open run is allowed; `run.settled` is `false` and the bundle says so. Errors: `404`.
+`sha256` is the lowercase hex SHA-256 of the canonical JSON of the object `{bundle_version, generated_at, project, run, hops, steps}`. Canonical JSON (**Proposed**): UTF-8, object keys sorted, no insignificant whitespace, no non-ASCII escaping, integers only (no floats exist in the schema). To verify, delete `sha256`, canonicalize, hash, compare. The hash detects accidental change; it is not a signature (signed bundles are a later option). Exporting an open run is allowed; `run.settled` is `false` and the bundle says so. The bundle is read from one `REPEATABLE READ` snapshot, and `run`, `hops[]` and `steps[]` equal what the run, hop and step endpoints return. Errors: `404`.
 
 ## 9. Permissions report
 
