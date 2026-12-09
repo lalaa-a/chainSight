@@ -9,6 +9,8 @@ The ingest, query and worker service ([backend design](../docs/backend/backend-d
 | Task | Part | State |
 |---|---|---|
 | WS2-01 | Settings, app factory, `/healthz`, `/readyz`, problem+json errors, `X-Request-ID`, Alembic with the full schema | Done |
+| WS2-03 | Ingest keys: generation, SHA-256 lookup by prefix, role and bound tool, revocation, 10 s cache | Done |
+| WS2-04 | `POST /v1/events`: per-event validation (`extra=forbid`), idempotent append, emitter stats, size caps, gzip, rate limits; `PUT /v1/tools/{tool}/manifest`; `GET /v1/sdk/config` | Done; events are stored but not yet projected (WS2-05) |
 
 Task list: [implementation plan §3.2](../docs/plan/implementation-plan.md#32-ws2---ingest-and-findings).
 
@@ -46,7 +48,10 @@ Configuration: [backend-design §15](../docs/backend/backend-design.md#15-config
 | `chainsight_server/main.py` | App factory and health endpoints |
 | `chainsight_server/settings.py` | `CHAINSIGHT_*` environment variables |
 | `chainsight_server/problems.py` | RFC 9457 error responses |
-| `chainsight_server/db/` | Engine (UTC sessions) and Alembic helpers |
+| `chainsight_server/db/` | Engine (UTC sessions), Alembic helpers, project creation |
+| `chainsight_server/auth/keys.py` | Ingest keys |
+| `chainsight_server/ingest/` | Event schemas (single source of the field rules), validation, batch service, manifests, rate limits |
+| `chainsight_server/api/ingest/` | `/v1` routes |
 | `migrations/` | Alembic revisions; the first one is the DDL from [database-schema.md](../docs/backend/database-schema.md) verbatim |
 | `tests/` | pytest against a real PostgreSQL |
 

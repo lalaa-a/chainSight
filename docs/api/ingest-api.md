@@ -126,8 +126,8 @@ X-ChainSight-Dropped: 0
 | Item | Rule |
 |---|---|
 | Body | `{"events": [...]}`, 1 to 500 events |
-| Size | At most 512 KB after gzip (`413` above); at most 4 MB after decompression (**Proposed**, zip-bomb guard); each event at most 16 KB serialized (**Proposed**) |
-| `X-ChainSight-Dropped` | Optional non-negative integer: events the SDK dropped since its last successful batch. Recorded as a telemetry gap against the batch's emitter (first event's `emitter.name` and `instance_id`; **Proposed**: one batch carries one emitter instance) |
+| Size | At most 512 KB as sent, compressed or not (`413` above; an uncompressed body is therefore also capped at 512 KB); at most 4 MB after decompression (**Proposed**, zip-bomb guard); each event at most 16 KB serialized (**Proposed**) |
+| `X-ChainSight-Dropped` | Optional non-negative integer: events the SDK dropped since its last successful batch. Recorded as a telemetry gap against the batch's emitter (first valid event's `emitter.name` and `instance_id`; **Proposed**: one batch carries one emitter instance). A value that is not a non-negative integer is ignored rather than failing the batch (**Proposed**, fail-open). A batch whose events are all duplicates is a retry of a committed batch, so its count is not added again; a batch whose events are all rejected records no count |
 | Ordering | Not required. Events may arrive in any order, in any batch, and repeatedly |
 
 ### Response `202 Accepted`
@@ -168,7 +168,7 @@ Rejection reasons (prefix before the colon, **Proposed**):
 |---|---|
 | Key | `(project_id, event_id)` |
 | Semantics | At-least-once delivery is safe: the raw event is inserted with `ON CONFLICT DO NOTHING`; projections are only updated for newly inserted events |
-| Duplicate with different content | Treated as a duplicate; the first copy wins; a warning is logged (**Proposed**) |
+| Duplicate with different content | Treated as a duplicate; the first copy wins, also when both copies are in one batch. The planned warning log is not implemented yet (**Proposed**) |
 | Partial failure | The batch is processed in one transaction. If it fails, nothing is stored and the response is `5xx`; the SDK retries the whole batch |
 | Out-of-order | The projector tolerates any order (`hop.received` before `hop.sent`, `tool.report` before `step.started`, claims before the run starts); see [backend-design.md](../backend/backend-design.md) |
 
@@ -462,7 +462,7 @@ The response is `Cache-Control: no-store`: it contains the project's fingerprint
 
 ## 8. Validation rules
 
-Pydantic v2 models with `extra="forbid"` at every level. A model failure rejects that event, never the batch.
+Pydantic v2 models with `extra="forbid"` at every level, validated in strict mode: a value of the wrong JSON type (`"7"` for an integer, a number for a timestamp, a string for a list) is rejected, not coerced. Strings must be valid Unicode (a lone surrogate from a `\ud800` escape is rejected). A model failure rejects that event, never the batch; an unexpected error while validating one event also only rejects that event.
 
 | Field | Rule |
 |---|---|
@@ -491,6 +491,19 @@ Pydantic v2 models with `extra="forbid"` at every level. A model failure rejects
 | `occurred_at`, `received_at`, `expires_at` | RFC 3339 UTC |
 | Enums | Exactly the values in [domain-model §3](../architecture/domain-model.md#3-canonical-enums) and §4 above |
 
+Consistency rules between fields (**Proposed**, enforced as `schema_invalid`):
+
+| Event | Rule |
+|---|---|
+| `tool.report` | `span_id` equals `data.invocation_id`; `parent_span_id` equals `data.step_id`; `trace_id` is null exactly when `data.context` is `missing`, and then `step_id` and `caller.agent` are null too (with context present they are required) |
+| `claim.reported` | `span_id` equals `subject.id` for hop and step claims; a run claim's `subject.id` equals `trace_id`; `subject.id` has the shape of a trace id (run) or span id (hop, step) |
+| `credential.exchanged` | With `data.hop_id`, `span_id` equals it |
+| `hop.received` | `from_agent` is required when `context` is `present` and null when it is `missing` |
+| `hop.sent` | `a2a` (with `message_id`) is required when `protocol` is `a2a`; it may be null for `http` |
+| Timestamps | RFC 3339 with a literal `Z`; fractional seconds optional, up to 6 digits (`2026-12-06T09:14:03Z` and `…03.218Z` are both accepted) |
+
+Order of checks, so the most useful reason is reported: object shape and 16 KB size, `unknown_type`, `unsupported_schema_version`, `forbidden_event_type`, `trace_id_required`, `schema_invalid`, `emitter_mismatch`, `occurred_at_out_of_range`. A batch answers `403` only when every event was refused for the key's role (`forbidden_event_type` or `emitter_mismatch`); a batch whose events all fail for other reasons is `202` with every event in `rejected`, so the SDK drops them instead of retrying.
+
 String caps other than those above default to 128 characters (**Proposed**). Regexes and caps are single-sourced in `chainsight_server/ingest/schemas.py` and exposed through the OpenAPI document.
 
 ## 9. Versioning
@@ -515,6 +528,8 @@ Token bucket per API key, enforced in-process on each API replica (limits are th
 | `PUT /v1/tools/{tool}/manifest` | 6 per minute per key |
 | `GET /v1/sdk/config` | 6 per minute per key |
 
+| Key lookups that miss the server's key cache | 50 per second per process, across all callers (protects the database from random well-formed keys, which are checked before any per-key limit can apply) |
+
 Exceeding a limit returns `429` with `Retry-After` (seconds). SDKs back off and keep their bounded queue; events dropped from a full queue are counted in `X-ChainSight-Dropped`.
 
 ## 11. Errors (RFC 9457)
@@ -527,8 +542,8 @@ Responses use `Content-Type: application/problem+json`. Members: `type`, `title`
 | `403` | `forbidden` | Role may not send any event in the batch; tool key used on another tool's manifest |
 | `413` | `payload-too-large` | Body over 512 KB after gzip, over 4 MB decompressed, or an unbounded stream |
 | `415` | `unsupported-media-type` | Not `application/json`, or an unsupported `Content-Encoding` |
-| `422` | `validation-failed` | Body is not `{"events": [...]}`, zero or more than 500 events, or a manifest fails validation; extension member `errors: [{loc, msg}]` |
-| `429` | `rate-limited` | See §10; extension member `retry_after_s` |
+| `422` | `validation-failed` | Body is not valid JSON (including nesting too deep to parse), not one complete gzip member without trailing data, not `{"events": [...]}`, zero or more than 500 events, or a manifest fails validation; extension member `errors: [{loc, msg}]` |
+| `429` | `rate-limited` | See §10; extension member `retry_after_s`. Also when too many unknown keys are being tried (§10) |
 | `503` | `unavailable` | Database unavailable; `Retry-After` set; safe to retry the whole batch |
 
 Per-event problems are never returned as `4xx` when at least one event is valid or duplicate; they are reported in `rejected`.
