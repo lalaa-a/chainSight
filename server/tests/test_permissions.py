@@ -21,7 +21,7 @@ def test_s1_usage_counts_the_dropped_request_as_requested() -> None:
     assert dict(usage[C].kinds) == {"exchanged": 2}
     # B asked for orders:write for C's refund; the exchange dropped it and the refund was denied.
     assert (usage[B].held, usage[B].used, usage[B].requested) == ({R, W}, {R}, {R, W})
-    assert usage[A].held == {"openid", R, W, "customers:read"}
+    assert usage[A].held == set()  # the user's credential is not the root agent's to narrow (as in F3)
     sets = report_sets(usage[B].held, usage[B].used, usage[B].requested, ProjectRules())
     assert (sets.requested_only, sets.unused) == ([W], [])
 

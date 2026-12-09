@@ -33,8 +33,9 @@ def _known(agent: str | None) -> bool:
 def run_usage(graph: RunGraph) -> dict[str, AgentUsage]:
     """What each agent seen in the run held, used and requested.
 
-    - held: the credential the agent received on its inbound hops, the root credential for the
-      root agent, and credentials it used as its own (`own`, `shared`) on hops and steps.
+    - held: the credential the agent received on its inbound hops, and credentials it used as its
+      own (`own`, `shared`) on hops and steps. The user's credential the root agent holds is left
+      out, as in run-level F3: its scopes are the user's, not something the agent's owner narrows.
     - used: `required_scopes` of the agent's steps the tool did not deny (a step without a tool
       record counts, as in run-level F3, so an uninstrumented tool does not make scopes look unused),
       plus scopes required by such steps below the agent's outbound hops that it delegated.
@@ -47,8 +48,16 @@ def run_usage(graph: RunGraph) -> dict[str, AgentUsage]:
     def at(agent: str | None) -> AgentUsage | None:
         return out.setdefault(agent, AgentUsage()) if agent is not None and _known(agent) else None
 
-    if (root := at(graph.root_agent)) is not None:
-        root.held.update(_scopes(graph.root_credential))
+    at(graph.root_agent)  # seen, even when it holds nothing of its own
+    user_fp = graph.root_credential.fp if graph.root_credential is not None else None
+
+    def own(agent: str, cred: Credential | None) -> tuple[str, ...]:
+        if cred is None or cred.kind not in ("own", "shared"):
+            return ()
+        if agent == graph.root_agent and cred.fp == user_fp:
+            return ()  # the user's credential
+        return _scopes(cred)
+
     for hop in graph.hops:
         sender, receiver = at(hop.from_agent), at(hop.to_agent)
         if receiver is not None:
@@ -57,8 +66,7 @@ def run_usage(graph: RunGraph) -> dict[str, AgentUsage]:
             continue
         if hop.outbound is not None:
             sender.kinds[hop.outbound.kind] += 1
-            if hop.outbound.kind in ("own", "shared"):
-                sender.held.update(_scopes(hop.outbound))
+            sender.held.update(own(hop.from_agent, hop.outbound))
         below = ix.steps_under(hop)
         required = {r for s in below for r in s.required_scopes}
         sender.requested.update(q for q in hop.requested_scopes or () if any(held(r, [q]) for r in required))
@@ -70,8 +78,7 @@ def run_usage(graph: RunGraph) -> dict[str, AgentUsage]:
             continue
         if step.credential is not None:
             agent.kinds[step.credential.kind] += 1
-            if step.credential.kind in ("own", "shared"):
-                agent.held.update(_scopes(step.credential))
+            agent.held.update(own(step.agent, step.credential))
         if step.outcome != "denied":
             agent.used.update(step.required_scopes)
     return out
