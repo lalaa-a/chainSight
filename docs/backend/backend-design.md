@@ -124,15 +124,31 @@ The projector turns each newly inserted event into row changes. Its rules:
 
 | Event | Rows created or updated |
 |---|---|
-| any event with a `trace_id` | Upsert `runs` stub `(project_id, trace_id)` with `state = 'open'`, `status = 'running'` if new; set `last_ingest_at = now()`; `started_at = least(started_at, occurred_at)`; upsert `agents` (`first_seen`, `last_seen`) for agent emitters and `tools` for tool emitters |
+| any event with a `trace_id` | Upsert `runs` stub `(project_id, trace_id)` with `state = 'open'`, `status = 'running'` if new; set `last_ingest_at = now()`; `started_at = least(started_at, occurred_at)`; upsert `agents` (`first_seen`, `last_seen`, at server receive time) for agent emitters and `tools` for tool emitters; `ended_at = greatest(ended_at, occurred_at)` (shown by the query layer only once settled); a settled run is re-opened (`state = 'open'`, `status = 'running'`, `settled_at = NULL`) |
 | `run.started` | `runs`: `principal_ref`, `principal_alias`, `entry_operation`, `label` (else `entry_operation`), `root_agent = emitter.name`, `root_span_id = span_id`, `root_credential = inbound_credential`, `has_run_started = true` |
 | `hop.sent` | Upsert `hops` by `hop_id = span_id`: `parent_span_id`, `from_agent = emitter.name`, `to_agent`, `chain`, `protocol`, `sent_at`, `a2a_message_id`, `a2a_context_id`, `held_scopes`, `requested_scopes`, `delegated_scopes`, `outbound_credential`, `sent_seq`, `sent_instance`; then refresh derived fields (below) |
-| `hop.received` | Upsert `hops` by `hop_id = span_id`: `received_at`, `to_agent = emitter.name`, `from_agent`, `chain`, `context`, `a2a_task_id`, `a2a_context_id`, `inbound_credential`. If a stub existed, only the callee-side columns are written. `context = missing`: the run is an orphan (`runs.orphan = true`, `root_agent = emitter.name`), the hop row is created with `from_agent = 'unknown'` (**Proposed**, keeps `HopSummary.from_agent` a string and lets `context_missing_calls` be a count of hop rows) |
+| `hop.received` | Upsert `hops` by `hop_id = span_id`: `received_at`, `to_agent = emitter.name`, `from_agent`, `chain`, `context`, `a2a_task_id`, `a2a_context_id`, `inbound_credential`. If a stub existed, only the callee-side columns are written. `context = missing`: the run is an orphan (`runs.orphan = true`; without `run.started`, `root_agent` is the callee of the earliest such hop by `received_at`, ties by `hop_id`), the hop row is created with `from_agent = 'unknown'` (**Proposed**, keeps `HopSummary.from_agent` a string and lets `context_missing_calls` be a count of hop rows) |
 | `credential.exchanged` | With `hop_id`: set `hops.exchange` JSONB `{method, audience, subject_fp, requested_scopes, granted_scopes, result_fp, at}`. Without `hop_id`: stored only in `raw_events`; the settle job links it to the hop whose outbound `credential.fp` equals `result_fp` and whose `from_agent` equals the emitter, an exact match, not a heuristic (**Proposed**) |
 | `step.started` | Upsert `steps` by `step_id = span_id`: `hop_id = parent_span_id`, `agent = emitter.name`, `tool`, `operation`, `resource_ref`, `started_at` (min), `started_seq`, `started_instance`, `outbound_credential` (attempt 1), `agent_seen = true`; merge attempt into `agent_attempts` (`attempt`, `started_at`, `credential`); `attempts = max(attempts, attempt)`; `required_scopes` from the tool's manifest if known |
-| `step.finished` | Merge `{result, http_status, duration_ms}` into `agent_attempts[attempt]`; create a stub step if absent (without `tool`/`operation` the stub stays hidden from queries until `step.started` or `tool.report` fills them; **Proposed**) |
+| `step.finished` | Merge `{result, http_status, duration_ms}` into `agent_attempts[attempt]`; set `hop_id = parent_span_id` if unset and `agent = emitter.name` unless `step.started` was seen; create a stub step if absent (without `tool`/`operation` the stub stays hidden from queries until `step.started` or `tool.report` fills them; **Proposed**) |
 | `claim.reported` | Insert `claims` (one row per event; claims are never updated). Then update the subject's latest claim: `run` → `runs.root_claim`; `hop` → `hops.claim` (stub if needed); `step` → `steps.claim`. "Latest" is the highest `seq` among claims from the same `emitter.instance_id`, else the latest `occurred_at`, ties by `event_id` |
 | `tool.report` | Insert `invocations` (decision, outcome, credential, context, caller, timing, idempotency) and `evidence` (effect). If `trace_id` is null: stop here (unlinked; no run, no step). Otherwise upsert `steps` by `step_id`: `tool`, `operation`, `agent = caller.agent` if not already set by an agent event, `required_scopes = decision.required_scopes` (the tool's own report wins over the manifest), `attempts = max(attempts, attempt)`; recompute `outcome` and `effect` |
+
+`steps.hop_id` is always the step event's `parent_span_id`: a hop id, or the run's root span for a call the root agent makes itself. The query layer treats a `hop_id` with no hop row as root level.
+
+Where two events can set one field, the more authoritative one wins whatever the order:
+
+| Field | Wins |
+|---|---|
+| hop `from_agent`, `chain`, `parent_span_id` | `hop.sent` |
+| hop `to_agent` | `hop.received` |
+| hop `a2a_context_id` | `hop.received` (the callee's server-assigned id), else `hop.sent` |
+| step `agent` | `step.started`, then `step.finished`, then `tool.report` `caller.agent` |
+| step `tool`, `operation` | `step.started`, else `tool.report` |
+| step `started_at`, `outbound_credential`, `resource_ref`, `idempotency_key_hash` | the lowest attempt |
+| one `(tool, invocation_id)` reported under two event ids | the first stored (a tool reports each invocation once); a step known only from a skipped copy keeps `tool = NULL` (hidden) |
+
+Single-writer fields (`hops.exchange`, the caller and callee sides of a hop, the `run.started` columns) assume an SDK re-sends an event with its original `event_id`; an event re-emitted under a new id overwrites them in arrival order (**Open**). Each batch loads and rewrites its whole run under the run lock, so very long runs cost more per batch (**Open**, measure against §16).
 
 ### Out-of-order cases
 
@@ -155,7 +171,7 @@ Recomputed by `refresh_hop(hop)` after any change to a hop's inputs, and for the
 | `removed_scopes` | `held_scopes − delegated_scopes` (set difference, sorted); `NULL` while either side is unknown |
 | `added_scopes` | `delegated_scopes − held_scopes` |
 | `authority_changed` | `removed_scopes ≠ ∅` or `added_scopes ≠ ∅` or the outbound credential `kind` differs from the caller's inbound credential `kind` (the caller's inbound credential is the parent hop's `inbound_credential`, or `runs.root_credential` for a root hop). Unknown inbound kind does not by itself count as a change |
-| Credential `kind` check | If `outbound_credential.fp` equals the caller's inbound `fp`, the stored kind is set to `forwarded` (server confirms or corrects the SDK). The SDK-reported value stays in `raw_events` |
+| Credential `kind` check | If `outbound_credential.fp` equals the caller's inbound `fp` **and** `to_agent` is not in that inbound token's `aud`, the stored kind is set to `forwarded` (server confirms or corrects the SDK; [domain-model §6](../architecture/domain-model.md)). The SDK-reported value is kept as `outbound_credential.reported_kind` so the check can be re-run when the caller's inbound credential arrives later |
 | `steps.outcome` | `succeeded` if any invocation succeeded, else the outcome of the invocation with the highest `(attempt, received_at)`, else `unknown` ([domain-model §4](../architecture/domain-model.md#4-step-verdict)) |
 | `steps.effect` | `effect.kind` of the latest succeeded invocation whose kind is not `none`; otherwise `none` |
 | `steps.verdict` (provisional) | `verdicts.step_verdict(claim, outcome, claimed_effects, effect)`; shown as provisional until the run settles |

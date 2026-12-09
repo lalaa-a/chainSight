@@ -10,7 +10,8 @@ The ingest, query and worker service ([backend design](../docs/backend/backend-d
 |---|---|---|
 | WS2-01 | Settings, app factory, `/healthz`, `/readyz`, problem+json errors, `X-Request-ID`, Alembic with the full schema | Done |
 | WS2-03 | Ingest keys: generation, SHA-256 lookup by prefix, role and bound tool, revocation, 10 s cache | Done |
-| WS2-04 | `POST /v1/events`: per-event validation (`extra=forbid`), idempotent append, emitter stats, size caps, gzip, rate limits; `PUT /v1/tools/{tool}/manifest`; `GET /v1/sdk/config` | Done; events are stored but not yet projected (WS2-05) |
+| WS2-04 | `POST /v1/events`: per-event validation (`extra=forbid`), idempotent append, emitter stats, size caps, gzip, rate limits; `PUT /v1/tools/{tool}/manifest`; `GET /v1/sdk/config` | Done |
+| WS2-05 | Projector: runs, hops, steps, claims, invocations, evidence, agents and tools, in the ingest transaction; provisional step verdicts (`verdicts.step_verdict`) | Done for the S1 refund run, including a shuffle, split and duplicate property test; S2–S7 are checked with the findings oracle (WS2-09) |
 
 Task list: [implementation plan §3.2](../docs/plan/implementation-plan.md#32-ws2---ingest-and-findings).
 

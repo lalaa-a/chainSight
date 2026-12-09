@@ -215,7 +215,7 @@ CREATE TABLE hops (
     held_scopes           text[],
     requested_scopes      text[],
     delegated_scopes      text[],
-    outbound_credential   jsonb,                     -- CredentialView + salt_epoch; kind is server-confirmed
+    outbound_credential   jsonb,                     -- CredentialView + salt_epoch + reported_kind (the SDK's); kind is server-confirmed
     -- callee side (hop.received); NULL until it arrives
     received_at           timestamptz,
     context               text NOT NULL DEFAULT 'present' CHECK (context IN ('present','missing')),
@@ -241,7 +241,7 @@ CREATE TABLE steps (
     project_id            uuid NOT NULL,
     trace_id              text NOT NULL,
     step_id               text NOT NULL CHECK (step_id ~ '^[0-9a-f]{16}$'),
-    hop_id                text CHECK (hop_id ~ '^[0-9a-f]{16}$'),   -- enclosing hop; no FK (may arrive later; NULL for root-agent calls)
+    hop_id                text CHECK (hop_id ~ '^[0-9a-f]{16}$'),   -- parent span: a hop, or the root span for root-agent calls; no FK; NULL until an agent event
     agent                 text,
     agent_seen            boolean NOT NULL DEFAULT false,           -- step.started received
     tool                  text,
