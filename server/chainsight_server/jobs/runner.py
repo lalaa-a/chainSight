@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from ..auth.sessions import purge_expired_sessions
 from ..settings import Settings
 from . import queue
 from .queue import Job
@@ -94,6 +95,7 @@ class Runner:
                 if last_purge is None or (now - last_purge).total_seconds() > 3600:
                     async with self.engine.begin() as conn:
                         await queue.purge_finished(conn, now)
+                        await purge_expired_sessions(conn, now, self.settings.session_idle_ttl_s)
                     last_purge = now
             except Exception:  # the database may be briefly unavailable: keep polling
                 log.exception("jobs: poll failed")

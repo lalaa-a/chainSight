@@ -85,5 +85,5 @@ async def client(db: AsyncEngine, settings: Settings) -> AsyncIterator[httpx.Asy
     app = create_app(settings, engine=db)
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://api.test") as c:
+        async with httpx.AsyncClient(transport=transport, base_url="https://api.test") as c:
             yield c
