@@ -4,13 +4,23 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from sqlalchemy import text
 
 from ...auth.sessions import User
 from ...problems import Problem
 from ...query.detail import hop_detail, run_detail, step_detail
-from ...query.models import FindingCode, HopDetail, ProjectSummary, RunDetail, RunsPage, RunStatus, StepDetail
+from ...query.models import (
+    FindingCode,
+    HopDetail,
+    PermissionsReport,
+    ProjectSummary,
+    RunDetail,
+    RunsPage,
+    RunStatus,
+    StepDetail,
+)
+from ...query.permissions import Window, permissions_report
 from ...query.runs import STATUSES, BadCursor, iso, list_runs
 from ..deps import ProjectAccess, current_user, project_access
 
@@ -123,3 +133,15 @@ async def step(request: Request, access: Access, trace_id: TraceId, step_id: Spa
     if found is None:
         raise _not_found("step")
     return found
+
+
+@router.get("/projects/{project}/permissions")
+async def permissions(
+    request: Request, response: Response, access: Access, window: Window = "30d"
+) -> PermissionsReport:
+    """Held, used and unused scopes per agent over the window (query-api §9)."""
+    response.headers["Cache-Control"] = "private, no-cache"
+    async with request.app.state.engine.connect() as conn:
+        # One snapshot for the usage, agent and findings reads (an aggregation may commit in between).
+        await conn.execution_options(isolation_level="REPEATABLE READ")
+        return await permissions_report(conn, access.project_id, window, datetime.now(UTC))

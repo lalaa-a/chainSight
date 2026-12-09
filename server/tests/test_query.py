@@ -7,27 +7,13 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 
-from chainsight_server.auth.sessions import add_member, create_user
 from chainsight_server.jobs.runner import Runner
 
 from . import events as ev
-from .test_auth import ORIGIN, PASSWORD
-from .test_ingest_api import Project, make_project
+from .test_ingest_api import make_project
 from .test_projector import scenario, send
 
 API = "/api/v1/projects/acme-support"
-
-
-@pytest.fixture
-async def signed_in(client, db) -> Project:
-    project = await make_project(db)
-    async with db.begin() as conn:
-        user_id = await create_user(conn, "dev@example.test", "Dev", PASSWORD)
-        await add_member(conn, project.id, user_id, "owner")
-    response = await client.post("/api/v1/auth/login", json={"email": "dev@example.test", "password": PASSWORD},
-                                 headers=ORIGIN)  # fmt: skip
-    assert response.status_code == 200
-    return project
 
 
 async def settle(db, settings, project_id) -> None:
