@@ -53,7 +53,7 @@ Common errors for every endpoint except `POST /auth/login`:
 | `GET` | `/auth/me` | `Me` | Session check in the BFF |
 | `POST` | `/projects` | `ProjectSummary` | Setup: create a project (**Proposed**) |
 
-Identifier formats in paths: `trace_id` `^[0-9a-f]{32}$`; `hop_id` and `step_id` `^[0-9a-f]{16}$`; `key_id` UUID. A malformed id returns `422`.
+Identifier formats in paths: `trace_id` `^[0-9a-f]{32}$`; `hop_id` and `step_id` `^[0-9a-f]{16}$`; `key_id` UUID. A malformed id returns `404`, the same as an unknown one, so path probing learns nothing.
 
 ## 3. Projects
 
@@ -107,7 +107,7 @@ Response `RunsPage`: `items: RunSummary[]`, `counts: Record<RunStatus, number>`,
 
 **Attention sort** ([domain-model §5](../architecture/domain-model.md#5-run-status)): `failed` → `unverified` → `flagged` → `running` → `verified`; then highest finding severity (`high` before `medium` before `low` before none); then `started_at` newest first; ties broken by `trace_id` descending. `sort=newest` orders by `started_at` descending, then `trace_id` descending.
 
-**Cursor** (**Proposed**): base64url of a JSON keyset tuple `{"s": "attention", "r": <attention_rank>, "v": <severity_rank>, "t": "<started_at>", "i": "<trace_id>"}` (or `{"s": "newest", "t": …, "i": …}`). The server rejects a cursor whose `s` differs from `sort` with `422`. Keyset pagination keeps pages stable while new runs arrive; a run whose status changes between pages may appear twice or be skipped, which the polling UI tolerates. SQL: [backend-design §11](../backend/backend-design.md#11-query-layer) and [database-schema §7](../backend/database-schema.md#7-sample-queries).
+**Cursor** (**Proposed**): base64url of a JSON keyset tuple `{"s": "attention", "r": <attention_rank>, "v": <severity_rank>, "t": "<started_at>", "i": "<trace_id>"}` (or `{"s": "newest", "t": …, "i": …}`). `t` keeps full microsecond precision, so runs that started within the same millisecond are neither skipped nor repeated. The server rejects with `422` a cursor whose `s` differs from `sort`, or that does not decode, has a rank out of range, a malformed `i`, or a `t` without a time zone. Keyset pagination keeps pages stable while new runs arrive; a run whose status changes between pages may appear twice or be skipped, which the polling UI tolerates. SQL: [backend-design §11](../backend/backend-design.md#11-query-layer) and [database-schema §7](../backend/database-schema.md#7-sample-queries).
 
 `RunSummary` fields come from the `runs` row: `label` falls back to `entry_operation` when the SDK sent none; `chain` is the agent path of the deepest hop chain, root first; `tools` are distinct tools of the run's steps; `steps` counts step verdicts; `findings` counts by severity; `top_finding` is the first finding in severity-then-causal order; `settled` is `state = 'settled'`; `orphan` is true when the run was started by a `hop.received` with `context: missing`. While the run is open, `status` is `running` and verdict counts are provisional.
 
@@ -243,11 +243,13 @@ Used by the **Hop detail** screen (scopes held versus requested, decision and cr
 
 Errors: `404` for an unknown run or hop.
 
+Mapping details (**Proposed**): a hop seen only from the callee side shows `sent_at = received_at` and the inbound credential as `credential`; unknown scope lists are `[]`; `downstream` lists every step under the hop's subtree, with `decision` and `missing_scopes` from the step's latest invocation.
+
 ## 7. Step detail
 
 ### `GET /projects/{project}/runs/{trace_id}/steps/{step_id}`
 
-Used by the **Verification** screen (claim next to the tool's confirmation). Response `StepDetail` = `StepSummary` plus `claims` (step claims, oldest first), `agent_attempts`, `invocations` (the tool's records, by attempt) and `explanation` (e.g. `Claimed done · Verified denied · Record unchanged`). Claims, invocations and effects are separate lists and are never merged ([ADR-0003](../decisions/0003-separate-claim-evidence-verification.md)). Errors: `404`.
+Used by the **Verification** screen (claim next to the tool's confirmation). Response `StepDetail` = `StepSummary` plus `claims` (step claims, oldest first), `agent_attempts`, `invocations` (the tool's records, by attempt) and `explanation` (e.g. `Claimed done · Verified denied · Record unchanged`). Claims, invocations and effects are separate lists and are never merged ([ADR-0003](../decisions/0003-separate-claim-evidence-verification.md)). Errors: `404`. `agent_attempts` lists attempts that both started and finished (`AgentAttempt.result` is required); an attempt still in flight appears once its `step.finished` arrives. `explanation` reads claim (`Claimed done`, `Claimed failed`, `Claimed unsure`, `No claim`), tool outcome (`Verified <outcome>` or `No tool record`) and record (`Record changed (vA → vB)`, `Record unchanged`, `Record unknown`), joined by ` · ` (**Proposed**).
 
 ## 8. Evidence export
 

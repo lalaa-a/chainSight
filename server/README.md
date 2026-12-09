@@ -15,6 +15,7 @@ The ingest, query and worker service ([backend design](../docs/backend/backend-d
 | WS2-07 | Job queue (`SKIP LOCKED` claim, backoff, dead letters, lease recovery), debounced settle job per run, settler, worker process (`python -m chainsight_server.worker`) | Done |
 | WS2-08 | Verdict matrix and run-status rollup, used by the projector (provisional) and the settler (final) | Done |
 | WS2-09 to 11 | Rules F1 to F5 (`findings`, pure), run graph loader, findings stored at settlement with counts, top finding and summary | Done: the S1 to S7 oracle on hand-built graphs, and S1 end to end through the API and worker |
+| WS2-12 | Read API: `GET /api/v1/projects`, `/projects/{project}`, runs list (attention and newest sort, keyset cursor, status counts, filters), run, hop and step detail; response models named as in `types.ts` | Done; export, permissions, setup, keys and settings endpoints come with WS2-13 to 15 |
 | WS2-14 (part) | Dashboard sign-in: argon2id passwords, hashed session tokens, `POST /api/v1/auth/login`, `logout`, `GET /api/v1/auth/me`, CSRF origin check, login throttling, project membership check (`404` for non-members); `python -m chainsight_server.admin` | Done; project, key and settings endpoints come with the rest of WS2-14 |
 
 Task list: [implementation plan §3.2](../docs/plan/implementation-plan.md#32-ws2---ingest-and-findings).
