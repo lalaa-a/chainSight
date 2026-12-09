@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from chainsight_server.jobs.runner import Runner
-from chainsight_server.jobs.settle import SettleWindow, mark_shared, next_settle_time
+from chainsight_server.jobs.settle import SettleWindow, link_exchanges, mark_shared, next_settle_time
 from chainsight_server.projections.model import RunRows, new_hop, new_run, new_step
 
 from . import events as ev
@@ -192,3 +192,45 @@ async def test_shared_survives_a_second_settlement(client, db, settings) -> None
     [job] = await _queued(db, project.id)
     await _runner(db, settings, job.run_after).run_once()
     assert await kinds() == ("shared", "shared")
+
+
+async def test_settling_s1_stores_the_oracle_findings(client, db, settings) -> None:
+    """S1 through the API and the worker: authority lost at billing → orders, and a contradicted claim."""
+    project = await make_project(db)
+    events = [e for i, e in enumerate(scenario()) if i not in (9, 10, 11)]
+    await send(client, project, events)
+    last = (await _run(db, project.id)).last_ingest_at
+    await _runner(db, settings, last + timedelta(seconds=10)).run_once()
+    async with db.connect() as conn:
+        rows = list(await conn.execute(text("SELECT * FROM findings WHERE project_id = :p ORDER BY finding_row_id"),
+                                       {"p": project.id}))  # fmt: skip
+    assert [(f.code, f.severity, f.subject_type, f.subject_id) for f in rows] == [
+        ("authority_lost", "high", "hop", ev.HOP2),
+        ("claim_contradicted", "high", "step", ev.STEP_REFUND),
+    ]
+    assert rows[0].title == "orders:write was removed at billing-agent → orders-agent"
+    assert all(len(f.evidence_event_ids) >= 2 for f in rows)
+    run = await _run(db, project.id)
+    assert (run.status, run.findings_high, run.top_finding_code) == ("failed", 2, "authority_lost")
+    assert run.summary.startswith("orders:write was removed at billing-agent → orders-agent, and ")
+
+    # Re-settling after a late event gives the same findings with the same ids.
+    await send(client, project, [ev.clone(events[-1], event_id=ev.uuid7(), seq=70)])
+    [job] = await _queued(db, project.id)
+    await _runner(db, settings, job.run_after).run_once()
+    async with db.connect() as conn:
+        again = list(await conn.scalars(text("SELECT finding_id FROM findings WHERE project_id = :p "
+                                             "ORDER BY finding_row_id"), {"p": project.id}))  # fmt: skip
+    assert again == [f.finding_id for f in rows]
+
+
+def test_link_exchanges_reports_what_it_linked() -> None:
+    rows = RunRows(ev.TRACE)
+    rows.hops[ev.HOP2] = {**new_hop(ev.TRACE, ev.HOP2), "from_agent": "billing-agent",
+                          "outbound_credential": {"fp": "fp_x", "kind": "exchanged"}}  # fmt: skip
+    exchange = {"agent": "billing-agent", "event_id": "e1", "method": "rfc8693", "audience": "orders-agent",
+                "subject_fp": "fp_s", "requested_scopes": [], "granted_scopes": [], "result_fp": "fp_x",
+                "at": "2026-12-09T00:00:00.000Z"}  # fmt: skip
+    other = {**exchange, "event_id": "e2", "agent": "orders-agent"}
+    assert link_exchanges(rows, [exchange, other]) == [(ev.HOP2, "e1")]
+    assert rows.hops[ev.HOP2]["exchange"]["result_fp"] == "fp_x" and "event_id" not in rows.hops[ev.HOP2]["exchange"]
