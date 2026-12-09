@@ -318,3 +318,49 @@ class PermissionsReport(BaseModel):
     agents: list[AgentPermissions]
     generated_at: str
     ruleset_version: str
+
+
+class ProjectSettings(BaseModel):
+    ruleset_version: str
+    retention_days: int
+    settle_after_s: int
+    sensitive_scope_patterns: list[str]
+    identity_scopes: list[str]
+
+
+class ApiKey(BaseModel):
+    key_id: str
+    role: Literal["agent", "tool"]
+    bound_name: str | None
+    label: str
+    prefix: str
+    created_at: str
+    last_used_at: str | None
+    revoked_at: str | None
+
+
+class CreatedApiKey(ApiKey):
+    secret: str
+
+
+class AgentSeen(BaseModel):
+    name: str
+    last_seen: str
+    events_24h: int
+
+
+class ToolSeen(BaseModel):
+    name: str
+    last_seen: str
+    operations: list[str]
+
+
+class SetupStatus(BaseModel):
+    project: ProjectSummary
+    keys: list[ApiKey]
+    ingest_url: str
+    first_event_at: str | None
+    agents_seen: list[AgentSeen]
+    tools_seen: list[ToolSeen]
+    context_missing_calls: int
+    unlinked_tool_reports: int

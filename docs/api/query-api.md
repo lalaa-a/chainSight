@@ -278,7 +278,7 @@ Definitions are in [findings-rules §5 F3](../architecture/findings-rules.md#f3-
 
 ### `GET /projects/{project}/setup`
 
-Used by the **Setup** screen. Response `SetupStatus`: `project`, `keys` (all keys including revoked), `ingest_url` (public base URL for the SDK, from server configuration), `first_event_at` (`null` until an event arrives), `agents_seen` (`name`, `last_seen`, `events_24h`), `tools_seen` (`name`, `last_seen`, `operations`), `context_missing_calls` (hops received without context), `unlinked_tool_reports` (tool records without a trace). Both counters cover retained data. The screen polls this endpoint while waiting for the first event.
+Used by the **Setup** screen. Response `SetupStatus`: `project`, `keys` (all keys including revoked), `ingest_url` (public base URL for the SDK, from server configuration), `first_event_at` (`null` until an event arrives), `agents_seen` (`name`, `last_seen`, `events_24h`: accepted events from `emitter_stats` minute buckets, so it is cheap to poll), `tools_seen` (`name`, `last_seen`, `operations`), `context_missing_calls` (hops received without context), `unlinked_tool_reports` (tool records without a trace). Both counters cover retained data. The screen polls this endpoint while waiting for the first event.
 
 ## 11. API keys
 
@@ -288,7 +288,7 @@ Used by the **Setup** screen. Response `SetupStatus`: `project`, `keys` (all key
 | `POST /projects/{project}/keys` | `{"role": "agent"\|"tool", "label": string, "bound_name": string\|null}` | `201 CreatedApiKey` | `403` not an owner; `422` |
 | `POST /projects/{project}/keys/{key_id}/revoke` | none | `200 ApiKey` with `revoked_at` set | `403`; `404` |
 
-Rules: `role: tool` requires `bound_name` (a tool-name regex match, `^[a-z0-9][a-z0-9._-]{0,62}$`); `role: agent` requires `bound_name` to be `null`. `label` is 1 to 80 characters. `CreatedApiKey.secret` is returned once, never stored and never returned again. Revoking is idempotent (the original `revoked_at` is kept). Revocation takes effect on ingest within the key-cache TTL (default 10 s; [backend-design §14](../backend/backend-design.md#14-authentication)). Key management requires the `owner` project role; reading requires any membership (**Proposed**).
+Rules: `role: tool` requires `bound_name` (a tool-name regex match, `^[a-z0-9][a-z0-9._-]{0,62}$`); `role: agent` requires `bound_name` to be `null`. `label` is 1 to 80 characters. `CreatedApiKey.secret` is returned once, never stored and never returned again. Revoking is idempotent (the original `revoked_at` is kept). The process that served the revoke stops accepting the key at once; other processes within the key-cache TTL (default 10 s; [backend-design §14](../backend/backend-design.md#14-authentication)). Key management requires the `owner` project role; reading requires any membership (**Proposed**).
 
 ```json
 {
@@ -317,7 +317,7 @@ Used by the **Settings** screen. Response `ProjectSettings`: `ruleset_version` (
 | `sensitive_scope_patterns` | At most 50 entries, each 1 to 64 characters of `[A-Za-z0-9._:*-]`; defaults `hr:*`, `customers:*`, `payments:*`, `*:admin`, `admin:*`, `*:delete` |
 | `identity_scopes` | At most 50 scope strings; defaults `openid`, `profile`, `email`, `offline_access` |
 
-Shortening `retention_days` takes effect at the next nightly purge. Changing `sensitive_scope_patterns` or `identity_scopes` enqueues a `recompute_ruleset` job so findings reflect it. Errors: `403`, `422`.
+Shortening `retention_days` takes effect at the next nightly purge. Changing `sensitive_scope_patterns` or `identity_scopes` should enqueue a `recompute_ruleset` job so findings reflect it; that job does not exist yet, so for now a change applies to runs settled after it and to the permissions report at once (**Open**). Lists are stored deduplicated and sorted. Unknown fields, including `ruleset_version`, return `422`. Errors: `403`, `422`.
 
 ## 13. Authentication
 
