@@ -307,9 +307,7 @@ RULESET_VERSION = "1.0.0"
 
 def evaluate(
     run_graph: RunGraph,
-    manifests: Mapping[str, ToolManifest],
-    settings: FindingSettings,   # sensitive_scope_patterns, identity_scopes
-    history: History,            # cross-run facts; may be empty
+    rules: ProjectRules | None = None,   # identity_scopes, sensitive_scopes, declared_needs per agent
 ) -> list[Finding]: ...
 
 def evaluate_window(
@@ -321,10 +319,10 @@ def evaluate_window(
 
 | Input | Content |
 |---|---|
-| `RunGraph` | Frozen dataclasses: run, hops (with held/requested/delegated scopes, credentials, exchange, claims), steps (with verdict, outcome, claims), invocations, claims, `telemetry_gaps`. Built by the worker from rows (`jobs/graph_loader.py`); defined in `findings/graph.py` |
-| `manifests` | Tool name to operations (`required_scopes`, `effect`, `idempotent`); the fallback for required scopes when a tool report lacks them |
-| `settings` | `sensitive_scope_patterns`, `identity_scopes` from `ProjectSettings` |
-| `history` | `fingerprint_usage`: for `own` fingerprints, agents that used them in the window (lets a single-run evaluation report `credential_shared` consistently). Empty history is valid |
+| `RunGraph` | Frozen dataclasses: run, hops (with held/requested/delegated scopes, credentials, exchange, claims), steps (with verdict, outcome, claims), invocations, claims, `telemetry_gaps`. Built by the worker from rows (`jobs/graph_loader.py`); defined in `findings/graph.py`. `telemetry_gap` is true when an emitter of the run reported dropped events (`emitter_stats.dropped > 0`) between the run's start and settlement |
+| Manifests | Applied before the graph is built: each step's `required_scopes` is the tool's own report, else the manifest (`Step.required_scopes` is `R(s)`) |
+| `rules` | `sensitive_scope_patterns` and `identity_scopes` from `projects`, `declared_needs` from `agents` |
+| History | Not used by the run-level rules yet: cross-run `credential_shared` comes with the window job (WS2-13, `evaluate_window`) |
 
 Output rules: deterministic and sorted by severity (`high` first), then causal position, then `finding_id`. No clocks, randomness or I/O.
 
@@ -333,14 +331,16 @@ Stable `finding_id`: `"fnd_" + sha256("|".join([rule, code, subject.type, subjec
 | Code | `key` (**Proposed** where the canonical text says only "the scope or effect involved") |
 |---|---|
 | `authority_lost` | the scope `r` |
-| `credential_forwarded`, `credential_shared` | the fingerprint `fp` |
+| `credential_forwarded`, `credential_shared` | the fingerprint `fp`. `credential_shared` is emitted once per agent using the fingerprint (subject = that agent), so each agent's page shows it and ids stay unique |
 | `excess_privilege` | the unused scopes sorted and joined by a single space |
 | `claim_contradicted`, `claim_unverified` | step subject: the step's `operation`; hop subject: `tool + " " + operation + " " + (resource_ref or "")` of the claimed effect |
 | `duplicate_effect`, `outcome_unknown` | step subject: `operation` |
 
 For S1 this yields `fnd_d345d22f0208` (F1, hop `b7ad6b7169203331`, key `orders:write`) and `fnd_d71b434ab650` (F4, step `c8e41f0b6a7d2395`, key `orders.refund`). The sample id in findings-rules §3 is illustrative.
 
-`findings/summary.py` also exposes `summarize(findings, graph) -> str` (the one-sentence `RunDetail.summary`, [findings-rules §6](../architecture/findings-rules.md#6-ordering-and-presentation)), with one clause template per `FindingCode`; the worker stores the result on `runs.summary`. `verdicts/explain.py` builds `StepDetail.explanation`.
+`findings.summary(findings, status, steps_total) -> str` builds the one-sentence `RunDetail.summary` ([findings-rules §6](../architecture/findings-rules.md#6-ordering-and-presentation)) by joining the titles of the top two findings; the worker stores it on `runs.summary`. Per-code clause templates are a later polish (**Open**). `verdicts/explain.py` builds `StepDetail.explanation`.
+
+Rule details settled in code (**Proposed**): F1's broken-path case drops the hops after a `context = missing` hop from `P(s)`, but the "chain context was lost after {agent}" wording is not built yet (**Open**); F3 counts a step as allowed unless its outcome is `denied`, and `held(a)` is the credentials an agent received on hops plus the `own`/`shared` credentials it used; F4 matches a claimed effect without `resource_ref` on tool and operation alone. A credential with `scope_source = unknown` (opaque, scopes not known) is skipped by F1 and F3; the root agent's own use of the user credential is excluded from F3. `evaluate` keeps one finding per `finding_id` (the most severe), so a claim listing one effect twice cannot break the findings insert.
 
 Test strategy for this package: [testing-strategy](../plan/testing-strategy.md); the oracle is the S1–S7 table in findings-rules §7.
 

@@ -13,7 +13,8 @@ The ingest, query and worker service ([backend design](../docs/backend/backend-d
 | WS2-04 | `POST /v1/events`: per-event validation (`extra=forbid`), idempotent append, emitter stats, size caps, gzip, rate limits; `PUT /v1/tools/{tool}/manifest`; `GET /v1/sdk/config` | Done |
 | WS2-05 | Projector: runs, hops, steps, claims, invocations, evidence, agents and tools, in the ingest transaction; provisional step verdicts (`verdicts.step_verdict`) | Done for the S1 refund run, including a shuffle, split and duplicate property test; S2–S7 are checked with the findings oracle (WS2-09) |
 | WS2-07 | Job queue (`SKIP LOCKED` claim, backoff, dead letters, lease recovery), debounced settle job per run, settler, worker process (`python -m chainsight_server.worker`) | Done |
-| WS2-08 | Verdict matrix and run-status rollup, used by the projector (provisional) and the settler (final) | Done; findings feed into the status from WS2-09 |
+| WS2-08 | Verdict matrix and run-status rollup, used by the projector (provisional) and the settler (final) | Done |
+| WS2-09 to 11 | Rules F1 to F5 (`findings`, pure), run graph loader, findings stored at settlement with counts, top finding and summary | Done: the S1 to S7 oracle on hand-built graphs, and S1 end to end through the API and worker |
 
 Task list: [implementation plan §3.2](../docs/plan/implementation-plan.md#32-ws2---ingest-and-findings).
 
