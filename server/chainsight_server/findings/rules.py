@@ -23,6 +23,8 @@ class Finding:
     explanation: str
     suggested_fix: str
     evidence_event_ids: tuple[str, ...]
+    scopes: tuple[str, ...] = ()  # F1 the lost scope, F3 the unused scopes
+    agents: tuple[str, ...] = ()  # agents involved (F2 names both)
 
 
 def finding_id(rule: str, code: str, subject_type: str, subject_id: str, key: str) -> str:
@@ -32,10 +34,12 @@ def finding_id(rule: str, code: str, subject_type: str, subject_id: str, key: st
 
 
 def _finding(rule: str, code: str, severity: str, subject: tuple[str, str], key: str, title: str,
-             explanation: str, fix: str, evidence: Iterable[str]) -> Finding:  # fmt: skip
+             explanation: str, fix: str, evidence: Iterable[str], *, scopes: Iterable[str] = (),
+             agents: Iterable[str] = ()) -> Finding:  # fmt: skip
     ids = tuple(sorted(set(evidence)))
     return Finding(finding_id(rule, code, subject[0], subject[1], key), rule, code, severity, subject[0], subject[1],
-                   title, explanation, fix, ids)  # fmt: skip
+                   title, explanation, fix, ids,
+                   tuple(scopes), tuple(dict.fromkeys(a for a in agents if a)))  # fmt: skip
 
 
 # --- shared definitions (findings-rules §4) --------------------------------------------------
@@ -138,7 +142,8 @@ def f1(graph: RunGraph, ix: _Index) -> list[Finding]:
 
                 f = _finding("F1", "authority_lost", severity, ("hop", lost.hop_id), scope,
                              f"{scope} was removed at {lost.from_agent} → {to}", explanation, fix,
-                             [*lost.event_ids, *_step_evidence(step)])  # fmt: skip
+                             [*lost.event_ids, *_step_evidence(step)],
+                             scopes=(scope,), agents=(lost.from_agent, to))  # fmt: skip
             elif graph.root_credential is not None and not held(scope, graph.root_credential.scopes):
                 root = graph.root_agent or "the root agent"
                 f = _finding("F1", "authority_lost", severity, ("run", graph.trace_id), scope,
@@ -147,7 +152,8 @@ def f1(graph: RunGraph, ix: _Index) -> list[Finding]:
                              f"not include it. {step.agent} called it {outcome}.",
                              f"Grant {scope} to the user or client that starts this workflow, or stop calling "
                              f"{step.operation} from it.",
-                             [*graph.root_event_ids, *_step_evidence(step)])  # fmt: skip
+                             [*graph.root_event_ids, *_step_evidence(step)],
+                             scopes=(scope,), agents=(graph.root_agent or '',))  # fmt: skip
             else:
                 continue
             # Dedupe on (subject, key): keep the most severe, with the evidence of all.
@@ -193,8 +199,7 @@ def f2(graph: RunGraph, ix: _Index) -> list[Finding]:
             f"{_scopes_text(out_cred.scopes)}.{aud}",
             f"Exchange the token for one scoped to {y}'s task (RFC 8693) instead of forwarding it. MCP security "
             "guidance forbids token passthrough.",
-            hop.event_ids,
-        ))  # fmt: skip
+            hop.event_ids, agents=(x, y)))  # fmt: skip
     for fp, agents in sorted(_own_users(graph, ix).items()):
         if len(agents) < 2:
             continue
@@ -205,8 +210,7 @@ def f2(graph: RunGraph, ix: _Index) -> list[Finding]:
                 f"{x} and {others} share one credential",
                 f"{x} and {others} used credential {fp} as their own, so the tool cannot tell them apart.",
                 "Give each agent its own credential so the tool can tell them apart.",
-                [e for ids in agents.values() for e in ids],
-            ))  # fmt: skip
+                [e for ids in agents.values() for e in ids], agents=sorted(agents)))  # fmt: skip
     return out
 
 
@@ -264,8 +268,7 @@ def f3(graph: RunGraph, ix: _Index, rules: ProjectRules) -> list[Finding]:
             f"{agent} holds {listed} and has never used {'it' if len(unused) == 1 else 'them'}",
             f"In this run {agent} held {_scopes_text(holding)} but needed only {_scopes_text(needed)}.",
             f"Narrow {agent}'s credential to {_scopes_text(needed - set(rules.identity_scopes))}.",
-            [e for _, ids in creds for e in ids],
-        ))  # fmt: skip
+            [e for _, ids in creds for e in ids], scopes=sorted(unused), agents=(agent,)))  # fmt: skip
     return out
 
 
@@ -306,7 +309,8 @@ def f4(graph: RunGraph, ix: _Index) -> list[Finding]:
             out.append(_finding("F4", "claim_unverified", "medium", ("step", step.step_id), step.operation,
                                 f"{step.agent} said it ran {step.operation} on {_resource(step)}; no {step.tool} "
                                 "record exists", records + gap,
-                                f"Check that {step.tool} reports through the Tool SDK.", evidence))  # fmt: skip
+                                f"Check that {step.tool} reports through the Tool SDK.", evidence,
+                                agents=(step.agent,)))  # fmt: skip
             continue
         if step.claim.status == "failed":
             severity, title = "medium", f"{step.agent} reported failure, but {step.tool} changed {_resource(step)}"
@@ -317,7 +321,7 @@ def f4(graph: RunGraph, ix: _Index) -> list[Finding]:
             severity, title = "high", f"{step.agent} said {step.operation} was done; {step.tool} {verb} it"
         fix = f"Make {step.agent} report the tool's result instead of assuming success."
         out.append(_finding("F4", "claim_contradicted", severity, ("step", step.step_id), step.operation, title,
-                            records, fix, evidence))  # fmt: skip
+                            records, fix, evidence, agents=(step.agent,)))  # fmt: skip
     for claim in graph.claims:
         if claim.subject_type != "hop" or claim.status != "completed" or claim.subject_id not in ix.hops:
             continue
@@ -335,7 +339,7 @@ def f4(graph: RunGraph, ix: _Index) -> list[Finding]:
                                     f"Tool: no {tool} record for {what} under this hop.{gap}",
                                     f"Check that {claim.agent} actually called {tool}, and that {tool} reports "
                                     "through the Tool SDK.",
-                                    [claim.event_id, *hop.event_ids]))  # fmt: skip
+                                    [claim.event_id, *hop.event_ids], agents=(claim.agent,)))  # fmt: skip
             elif not any(i.outcome == "succeeded" for _, i in matches) and not any(
                 s.step_id in stepped for s, _ in matches
             ):
@@ -345,7 +349,7 @@ def f4(graph: RunGraph, ix: _Index) -> list[Finding]:
                                     f"Claim: {claim.agent} reported completed at {claim.reported_at}. "
                                     f"Tool: {_tool_text(s)}.",
                                     f"Make {claim.agent} report the tool's result instead of assuming success.",
-                                    [claim.event_id, inv.event_id]))  # fmt: skip
+                                    [claim.event_id, inv.event_id], agents=(claim.agent,)))  # fmt: skip
     return out
 
 
@@ -367,7 +371,8 @@ def f5(graph: RunGraph) -> list[Finding]:
                                 "the retries were not de-duplicated.",
                                 "Send an idempotency key; the Tool SDK then records the second attempt as "
                                 "replayed.",
-                                [i.event_id for i in changes] + list(step.event_ids)))  # fmt: skip
+                                [i.event_id for i in changes] + list(step.event_ids),
+                                agents=(step.agent,)))  # fmt: skip
         c = step.claim
         timeout_claim = c is not None and (
             c.status == "indeterminate" or (c.status, c.reason_code) == ("failed", "timeout")
@@ -381,5 +386,5 @@ def f5(graph: RunGraph) -> list[Finding]:
                                 "record has arrived.",
                                 "Check the record directly; the step stays indeterminate until a tool record "
                                 "arrives.",
-                                evidence))  # fmt: skip
+                                evidence, agents=(step.agent,)))  # fmt: skip
     return out

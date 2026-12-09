@@ -115,9 +115,9 @@ SELECT EXISTS (SELECT 1 FROM emitter_stats
 
 _INSERT_FINDING = text("""
 INSERT INTO findings (project_id, scope, trace_id, finding_id, rule, code, severity, subject_type, subject_id, title,
-                      explanation, suggested_fix, evidence_event_ids, ruleset_version)
+                      explanation, suggested_fix, scopes, agents, evidence_event_ids, ruleset_version)
 VALUES (:p, 'run', :t, :finding_id, :rule, :code, :severity, :subject_type, :subject_id, :title, :explanation,
-        :suggested_fix, CAST(:evidence AS uuid[]), :ruleset_version)
+        :suggested_fix, :scopes, :agents, CAST(:evidence AS uuid[]), :ruleset_version)
 """)
 
 
@@ -193,6 +193,7 @@ async def settle_run(
             "p": project_id, "t": trace_id, "finding_id": f.finding_id, "rule": f.rule, "code": f.code,
             "severity": f.severity, "subject_type": f.subject_type, "subject_id": f.subject_id, "title": f.title,
             "explanation": f.explanation, "suggested_fix": f.suggested_fix, "evidence": list(f.evidence_event_ids),
+            "scopes": list(f.scopes), "agents": list(f.agents),
             "ruleset_version": RULESET_VERSION,
         } for f in findings])  # fmt: skip
     return None

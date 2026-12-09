@@ -348,6 +348,8 @@ CREATE TABLE findings (
     title               text NOT NULL,
     explanation         text NOT NULL,
     suggested_fix       text NOT NULL,
+    scopes              text[] NOT NULL DEFAULT '{}',          -- F1 the lost scope, F3 the unused scopes
+    agents              text[] NOT NULL DEFAULT '{}',          -- agents involved (F2 names both)
     evidence_event_ids  uuid[] NOT NULL CHECK (cardinality(evidence_event_ids) >= 1),  -- invariant 5
     ruleset_version     text NOT NULL,
     created_at          timestamptz NOT NULL DEFAULT now(),

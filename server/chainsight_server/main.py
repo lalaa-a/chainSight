@@ -14,6 +14,7 @@ from .admin import bootstrap_admin
 from .api.admin.auth import router as auth_router
 from .api.ingest.routes import IngestLimits
 from .api.ingest.routes import router as ingest_router
+from .api.query.routes import router as query_router
 from .auth.keys import KeyResolver
 from .auth.passwords import WeakPassword, warm_up
 from .auth.sessions import LoginThrottle
@@ -59,6 +60,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     problems.install(app)
     app.include_router(ingest_router)
     app.include_router(auth_router)
+    app.include_router(query_router)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:
