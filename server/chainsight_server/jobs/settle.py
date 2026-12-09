@@ -19,6 +19,7 @@ from ..projections import store
 from ..projections.model import Row, RunRows, derive_run, iso
 from ..verdicts import StepView, run_status
 from .graph_loader import build_graph
+from .permissions import day_of, enqueue_aggregate
 
 MIN_DELAY = timedelta(seconds=1)
 
@@ -196,6 +197,7 @@ async def settle_run(
             "scopes": list(f.scopes), "agents": list(f.agents),
             "ruleset_version": RULESET_VERSION,
         } for f in findings])  # fmt: skip
+    await enqueue_aggregate(conn, project_id, day_of(run["started_at"]), now)
     return None
 
 

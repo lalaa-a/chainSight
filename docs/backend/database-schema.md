@@ -527,7 +527,7 @@ GROUP BY agent, scope
 ORDER BY agent, scope;
 ```
 
-The query layer then derives, per agent: `granted` (`held_runs > 0`), `used` (`used_runs > 0`), `requested_only` (`requested_runs > 0` and `used_runs = 0`), `unused` (`granted` minus `used`, `requested_only` and the project's `identity_scopes`), `suggested` (`used`, `requested_only` and `agents.declared_needs`), `sensitive_unused` (the `unused` scopes matching `sensitive_scope_patterns`). `runs_observed` and credential kind counts come from `agent_usage_daily` with the same day filter; `last_seen` from `agents.last_seen`. Today's partial day is added from live aggregation ([backend-design §11](backend-design.md#11-query-layer)). `current_date` assumes the database session time zone is UTC (the application sets it on every connection).
+The query layer then derives, per agent: `granted` (`held_runs > 0`), `used` (`used_runs > 0`), `requested_only` (`requested_runs > 0` and `used_runs = 0`), `unused` (`granted` minus `used`, `requested_only` and the project's `identity_scopes`), `suggested` (`used`, `requested_only` and `agents.declared_needs`), `sensitive_unused` (the `unused` scopes matching `sensitive_scope_patterns`). `runs_observed` and credential kind counts come from `agent_usage_daily` with the same day filter; `last_seen` from `agents.last_seen`. Today's row is kept current by the `aggregate_permissions` job each settle queues ([backend-design §11](backend-design.md#11-query-layer)); there is no separate live merge. The application filters by a UTC date it computes, not `current_date`. `current_date` assumes the database session time zone is UTC (the application sets it on every connection).
 
 ## 8. Physical ER diagram
 

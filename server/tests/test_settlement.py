@@ -24,7 +24,8 @@ async def _run(db: AsyncEngine, project_id) -> Any:
 async def _queued(db: AsyncEngine, project_id) -> list:
     async with db.connect() as conn:
         return list(await conn.execute(
-            text("SELECT * FROM jobs WHERE project_id = :p AND status = 'queued'"), {"p": project_id}))  # fmt: skip
+            text("SELECT * FROM jobs WHERE project_id = :p AND status = 'queued' AND type = 'settle_run'"),
+            {"p": project_id}))  # fmt: skip
 
 
 def _runner(db: AsyncEngine, settings, at: datetime) -> Runner:

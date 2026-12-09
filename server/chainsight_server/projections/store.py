@@ -77,12 +77,14 @@ def _row(mapping: Any) -> Row:
     return row
 
 
-async def load_run(conn: AsyncConnection, project_id: uuid.UUID, trace_id: str) -> RunRows:
-    """Everything stored for one run. The run row is locked so a settle job and the projector serialize."""
+async def load_run(conn: AsyncConnection, project_id: uuid.UUID, trace_id: str, *, lock: bool = True) -> RunRows:
+    """Everything stored for one run. The run row is locked so a settle job and the projector serialize;
+    readers that change nothing pass `lock=False`."""
     rows = RunRows(trace_id)
     p = {"p": project_id, "t": trace_id}
     found = (await conn.execute(
-        text(f"SELECT {', '.join(RUN_COLUMNS)} FROM runs WHERE project_id = :p AND trace_id = :t FOR UPDATE"), p
+        text(f"SELECT {', '.join(RUN_COLUMNS)} FROM runs WHERE project_id = :p AND trace_id = :t"
+             + (" FOR UPDATE" if lock else "")), p
     )).mappings().first()  # fmt: skip
     if found is None:
         return rows

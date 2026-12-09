@@ -42,6 +42,7 @@ async def _project_run(
     conn: AsyncConnection, project_id: uuid.UUID, trace_id: str, events: list[Event], received_at: datetime
 ) -> None:
     rows = await store.load_run(conn, project_id, trace_id)
+    before = rows.run["started_at"] if rows.run is not None else None
     for e in events:
         apply_event(rows, e, received_at)
     await store.load_manifest_scopes(conn, project_id, rows)
@@ -63,3 +64,9 @@ async def _project_run(
         derive_run(rows)
         await store.write_run(conn, project_id, rows)
     await store.insert_claims(conn, project_id, rows.new_claims)
+    if before is not None and rows.run is not None:
+        from ..jobs.permissions import day_of, enqueue_aggregate  # jobs depends on projections
+
+        if day_of(rows.run["started_at"]) != day_of(before):
+            # A late event moved the run to an earlier UTC day: rebuild the day it was counted on.
+            await enqueue_aggregate(conn, project_id, day_of(before), received_at)

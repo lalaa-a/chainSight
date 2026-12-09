@@ -205,7 +205,7 @@ Debounced settle job:
 | 15 min since `started_at` (`SETTLE_MAX_AGE_S`) | `started_at + 15 min` |
 
 4. If none holds yet, the job re-queues itself at the earliest eligible time (at least 1 s ahead) and exits. Re-queueing this way does not count as an attempt.
-5. Otherwise it settles in one transaction: link unmatched exchanges; classify credential kinds (`forwarded`, `shared`); build the `RunGraph`; compute verdicts; `findings.evaluate`; compute status; replace findings; write summary columns; set `state = 'settled'`, `settled_at`. Then it upserts a project-level `aggregate_permissions` job for today (deduplicated; from WS2-13, when that handler exists).
+5. Otherwise it settles in one transaction: link unmatched exchanges; classify credential kinds (`forwarded`, `shared`); build the `RunGraph`; compute verdicts; `findings.evaluate`; compute status; replace findings; write summary columns; set `state = 'settled'`, `settled_at`. Then it upserts a project-level `aggregate_permissions` job for the UTC day the run started, due 2 min later (deduplicated per day, so a busy period's settles share one recompute).
 
 Run-level `shared`: an outbound credential of kind `own` (on a hop or a step) whose fingerprint two or more different agents of the run use as their own. Its kind becomes `shared` on every such hop and step.
 
@@ -219,7 +219,7 @@ All background work uses the `jobs` table ([database-schema §6](database-schema
 |---|---|---|---|
 | `settle_run` | Every ingest batch, per run (debounced) | `{trace_id}` | §5 |
 | `recompute_run` | Admin action, late finding fix, ruleset change | `{trace_id}` | Rebuild graph, verdicts, findings and status for an already settled run; no state change |
-| `aggregate_permissions` | Nightly per project; after settling today's runs (deduplicated) | `{day}` | Write `permission_usage_daily` and `agent_usage_daily` rows for `day` (UTC); then evaluate window-level F2 (`credential_shared`) and F3 (`excess_privilege`) over 30 days and replace project-level findings |
+| `aggregate_permissions` | After each settle, for the run's day (deduplicated per day, due 2 min later); and from the projector for a run's old day when a late event moves its `started_at` to an earlier UTC day | `{day}` | Replace the `permission_usage_daily` and `agent_usage_daily` rows for `day` (UTC) from that day's settled runs, under a per-day advisory lock. Window-level F2 (`credential_shared`) and F3 (`excess_privilege`) findings are not computed yet: no API reads project-level findings, and the report's columns already show the window's unused scopes (**Open**). Because every settle re-queues its day, no nightly run is needed for freshness. A day that starts before `now − retention_days` is skipped, so a day whose runs were purged is never rebuilt from the survivors. Each job rereads every settled run of its day; for very busy projects a per-run usage table that settles upsert into would replace this (**Open**) |
 | `purge_retention` | Nightly per project | `{}` | [database-schema §9](database-schema.md#9-retention-and-purge) |
 | `recompute_ruleset` | `ruleset_version` change at deploy, or sensitive/identity-scope settings change | `{ruleset_version}` | Enqueue `recompute_run` for every retained settled run (in batches) and re-run `aggregate_permissions` for the window |
 
@@ -379,11 +379,12 @@ Per [findings-rules §5 F3](../architecture/findings-rules.md#f3--more-access-th
 
 1. `aggregate_permissions` writes one `permission_usage_daily` row per `(agent, scope, day)` with `held_runs`, `used_runs`, `requested_runs`, from settled runs started that UTC day:
    - held by agent `a` in a run: scopes of the credential `a` received (inbound credential of the hop whose `to_agent = a`; the root credential for the root agent);
-   - used: `required_scopes` of `a`'s steps whose tool decision was `allowed`, plus scopes `a` delegated that were exercised in a downstream allowed step;
-   - requested: `requested_scopes` on `a`'s outbound hops.
+   - used: `required_scopes` of `a`'s steps the tool did not deny, plus scopes required by such steps below `a`'s outbound hops that `a` delegated. A step without a tool record counts, as in run-level F3, so an uninstrumented tool does not make scopes look unused;
+   - requested: `requested_scopes` on `a`'s outbound hops that a step below the hop required, whatever its outcome (a broad request no step needed is `unused`, per findings-rules F3);
+   - opaque credentials (`scope_source` unknown) add no held scopes. Held also includes credentials `a` used as its own (`own`, `shared`) on hops and steps. Unlike run-level F3, the root agent's user credential counts as held, so the report shows its unused scopes (**Proposed**; confirm against findings-rules F3).
 2. It writes `agent_usage_daily` with `runs_observed` and per-kind call counts (outbound credentials of hops from and steps by the agent).
 3. At request time the query layer sums the rows in the window, then computes per agent: `granted` = scopes with `held_runs > 0`; `used` = `used_runs > 0`; `requested_only` = `requested_runs > 0` and not used; `unused` = `granted − used − requested_only − identity_scopes`; `suggested` = `used ∪ requested_only ∪ declared_needs`; `sensitive_unused` = `unused` matching `sensitive_scope_patterns`; `confidence = "low"` when `runs_observed < 5`.
-4. Today's (incomplete) UTC day is aggregated live from settled runs and merged, so the report is current without waiting for the nightly job.
+4. The report reads only the daily tables, in one `REPEATABLE READ` snapshot. Today's row is current because each settle re-aggregates its run's day about 2 min later. The window is whole UTC days (today and the 6 or 29 before it); findings use the same start. `unused` treats a held `prefix:*` as used when a used or requested-only scope falls under it. Implementation: `findings/usage.py` (pure), `jobs/permissions.py`, `query/permissions.py`.
 
 Scope matching uses the findings rules (exact, or `prefix:*` wildcards, [findings-rules §4](../architecture/findings-rules.md#4-shared-definitions)); `fnmatch` is not used for scopes. Aggregates are kept for `max(retention_days, 35)` days so a 30-day window works when retention is shorter (**Proposed**; they contain no trace ids, see [database-schema §9](database-schema.md#9-retention-and-purge)).
 

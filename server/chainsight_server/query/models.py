@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 RunStatus = Literal["running", "failed", "unverified", "flagged", "verified"]
 ClaimStatus = Literal["running", "completed", "failed", "indeterminate"]
@@ -280,3 +280,41 @@ class ProjectSummary(BaseModel):
     created_at: str
     runs_7d: int
     status_counts: dict[RunStatus, int]
+
+
+class AgentFinding(BaseModel):
+    finding_id: str
+    trace_id: str
+    code: FindingCode
+    severity: Severity
+    title: str
+
+
+class AgentPermissions(BaseModel):
+    agent: str
+    granted: list[str]
+    used: list[str]
+    requested_only: list[str]
+    unused: list[str]
+    suggested: list[str]
+    sensitive_unused: list[str]
+    credential_kinds: dict[CredentialKind, int]
+    runs_observed: int
+    confidence: Literal["low", "ok"]
+    last_seen: str
+    findings: list[AgentFinding]
+
+
+class PermissionsWindow(BaseModel):
+    label: Literal["7d", "30d"]
+    to: str
+    # `from` is a Python keyword: the field is named from_ and serialized as "from"
+    from_: str = Field(serialization_alias="from")
+
+
+class PermissionsReport(BaseModel):
+    window: PermissionsWindow
+    scopes: list[str]
+    agents: list[AgentPermissions]
+    generated_at: str
+    ruleset_version: str

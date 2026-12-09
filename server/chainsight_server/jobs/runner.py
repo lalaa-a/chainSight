@@ -10,13 +10,15 @@ import logging
 import random
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from ..auth.sessions import purge_expired_sessions
 from ..settings import Settings
 from . import queue
+from .permissions import JOB_TYPE as AGGREGATE
+from .permissions import aggregate_day
 from .queue import Job
 from .settle import settle_run, settle_window
 
@@ -32,7 +34,12 @@ async def _settle(conn: AsyncConnection, job: Job, settings: Settings, now: date
     return await settle_run(conn, job.project_id, job.payload["trace_id"], window, now)
 
 
-HANDLERS: dict[str, Handler] = {"settle_run": _settle}
+async def _aggregate(conn: AsyncConnection, job: Job, settings: Settings, now: datetime) -> datetime | None:
+    await aggregate_day(conn, job.project_id, date.fromisoformat(job.payload["day"]), now)
+    return None
+
+
+HANDLERS: dict[str, Handler] = {"settle_run": _settle, AGGREGATE: _aggregate}
 
 
 def utcnow() -> datetime:

@@ -267,12 +267,12 @@ Used by the **Permissions report** screen. `window` defaults to `30d` (matching 
 
 | Field | Meaning |
 |---|---|
-| `window` | `{label, from, to}`; `to` is the request time, `from` is `to` minus 7 or 30 days |
+| `window` | `{label, from, to}`; `to` is the request time, `from` is UTC midnight at the start of the window: today and the 6 or 29 days before it, since usage is aggregated per UTC day |
 | `scopes` | Every scope seen in the window across agents, sorted, for matrix columns |
 | `agents[]` | `AgentPermissions` per agent: `granted`, `used`, `requested_only`, `unused`, `suggested`, `sensitive_unused`, `credential_kinds` (calls per kind), `runs_observed`, `confidence` (`low` under 5 runs), `last_seen`, `findings` (`{finding_id, trace_id, code, severity, title}` per finding, so the report can link each one to its run) |
 | `generated_at`, `ruleset_version` | When and with which rules it was computed |
 
-Definitions are in [findings-rules §5 F3](../architecture/findings-rules.md#f3--more-access-than-needed--excess_privilege). `suggested` is a recommendation only; nothing is applied. `findings` are the run-level `excess_privilege`, `credential_forwarded` and `credential_shared` findings that name the agent (in `Finding.agents`), from runs that started inside the window, newest first, each with its run's `trace_id` so the report links to the run (**Proposed**: at most 20 per agent). They come from retained runs only: with `retention_days` shorter than the window, older findings are gone while the usage columns, built from longer-lived aggregates, still cover the whole window. Agents are sorted by `agent` ascending. A project with no data returns empty `agents` and `scopes`. Errors: `422`.
+Definitions are in [findings-rules §5 F3](../architecture/findings-rules.md#f3--more-access-than-needed--excess_privilege). `suggested` is a recommendation only; nothing is applied. `findings` are the run-level `excess_privilege`, `credential_forwarded` and `credential_shared` findings that name the agent (in `Finding.agents`), from runs that started inside the window, newest first, each with its run's `trace_id` so the report links to the run (**Proposed**: at most 20 per agent). They come from retained runs only: with `retention_days` shorter than the window, older findings are gone while the usage columns, built from longer-lived aggregates, still cover the whole window. `scopes` also includes every scope in any agent's `suggested` (declared needs), so each one has a matrix column. Agents are sorted by `agent` ascending. A project with no data returns empty `agents` and `scopes`. Errors: `422`.
 
 ## 10. Setup
 
