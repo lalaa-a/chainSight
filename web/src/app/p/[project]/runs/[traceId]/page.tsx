@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { LiveRefresh } from "@/components/live-refresh";
 import { Card, EmptyState, Section, Skeleton } from "@/components/page";
 import { AuthorityMap } from "@/components/run/authority-map";
 import { FindingList } from "@/components/run/findings";
 import { RunDrawers } from "@/components/run/run-drawers";
 import { RunHeader, SummaryBanner } from "@/components/run/run-header";
 import { StepsTable } from "@/components/run/steps-table";
-import { api, sampleParams } from "@/lib/api/client";
+import { api, API_MODE, sampleParams } from "@/lib/api/client";
 import type { HopDetail, StepDetail } from "@/lib/api/types";
 import { buildAuthorityMap } from "@/lib/authority-map";
 
@@ -46,6 +47,8 @@ async function Run({ params }: Pick<PageProps<"/p/[project]/runs/[traceId]">, "p
 
   return (
     <>
+      {/* Until the run settles its verdicts can change; the sample data never does. */}
+      <LiveRefresh active={API_MODE === "live" && !r.settled} doneMessage={`Run settled: ${r.status.replaceAll("_", " ")}`} />
       <RunHeader project={project} detail={detail} hops={hopDetails} steps={stepDetails} />
       <SummaryBanner detail={detail} />
 

@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { LiveRefresh } from "@/components/live-refresh";
 import { EmptyState, PageHeading, PageSkeleton } from "@/components/page";
 import { LiveStrip, RunsTable } from "@/components/runs/runs-table";
 import { RunsView } from "@/components/runs/runs-view";
-import { api } from "@/lib/api/client";
+import { api, API_MODE } from "@/lib/api/client";
 import { parseRunsQuery } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Runs" };
@@ -48,8 +49,10 @@ async function Runs({ params, searchParams }: Pick<PageProps<"/p/[project]/runs"
     );
   }
 
+  const anyRunning = (live?.items.length ?? 0) > 0 || page.items.some((r) => r.status === "running");
   return (
     <RunsView query={query} counts={page.counts} shown={page.items.length}>
+      <LiveRefresh active={API_MODE === "live" && anyRunning} doneMessage="No runs are running now." />
       <LiveStrip project={project} runs={live?.items ?? []} />
       {page.items.length ? (
         <RunsTable project={project} runs={page.items} />
