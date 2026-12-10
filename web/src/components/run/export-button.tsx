@@ -51,7 +51,6 @@ export function ExportButton({
     return (
       <a
         href={`/p/${encodeURIComponent(project)}/runs/${encodeURIComponent(run.run.trace_id)}/export`}
-        download
         className="inline-flex items-center gap-1.5 rounded-md bg-ink px-2.5 py-1 text-[12.5px] font-semibold text-paper hover:opacity-90"
       >
         <IconDownload size={14} />

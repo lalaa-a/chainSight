@@ -1,0 +1,58 @@
+/**
+ * Calls from this Next.js server to the ChainSight API on behalf of the signed-in browser.
+ *
+ * Not a "use server" module on purpose: nothing here may become a server action the browser can call.
+ */
+import { cookies, headers } from "next/headers";
+
+export const SESSION_COOKIE = "cs_session"; // the API's cookie name, kept on this domain too
+
+export function apiBase(): string {
+  const base = process.env.CHAINSIGHT_API_URL;
+  if (!base) throw new Error("Set CHAINSIGHT_API_URL when CHAINSIGHT_API_MODE=live");
+  return base;
+}
+
+export async function sessionToken(): Promise<string | undefined> {
+  return (await cookies()).get(SESSION_COOKIE)?.value;
+}
+
+/**
+ * Headers the API's same-origin check and login throttle need, from the browser's request; null when the
+ * request carries no Origin (browsers always send one on POST, so its absence is not a browser form).
+ *
+ * The client address is forwarded only when CHAINSIGHT_TRUST_FORWARDED_FOR=true, which says an edge
+ * proxy in front of this server appends the real peer to X-Forwarded-For: its last entry is then the one
+ * the edge wrote. Without such an edge the whole header is the browser's own, so it is not forwarded.
+ */
+export async function forwarded(): Promise<Record<string, string> | null> {
+  const h = await headers();
+  const origin = h.get("origin");
+  if (!origin) return null;
+  const ip =
+    process.env.CHAINSIGHT_TRUST_FORWARDED_FOR === "true"
+      ? h.get("x-forwarded-for")?.split(",").at(-1)?.trim()
+      : undefined;
+  return { origin, ...(ip ? { "x-forwarded-for": ip } : {}) };
+}
+
+/** Only same-site paths, so `?next=` cannot send someone to another site after signing in. */
+export function safeNext(next: FormDataEntryValue | null): string {
+  const value = typeof next === "string" ? next : "";
+  // Browsers drop tabs and newlines inside URLs ("/\t/evil.com" becomes "//evil.com"), and read "\" as "/".
+  if (!value.startsWith("/") || /[\u0000-\u001f\u007f\\]/.test(value)) return "/";
+  const url = new URL(value, "http://dashboard.invalid");
+  return url.origin === "http://dashboard.invalid" ? url.pathname + url.search + url.hash : "/";
+}
+
+/** The session cookie the API set, and how long it lives. */
+export function sessionFrom(res: Response): { value: string; maxAge?: number } | null {
+  for (const header of res.headers.getSetCookie()) {
+    const [pair, ...attrs] = header.split(";").map((s) => s.trim());
+    const eq = pair.indexOf("=");
+    if (eq < 1 || pair.slice(0, eq) !== SESSION_COOKIE) continue;
+    const maxAge = Number(attrs.find((a) => a.toLowerCase().startsWith("max-age="))?.split("=")[1]);
+    return { value: pair.slice(eq + 1), maxAge: Number.isFinite(maxAge) && maxAge > 0 ? maxAge : undefined };
+  }
+  return null;
+}

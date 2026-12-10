@@ -19,17 +19,17 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from sqlalchemy import text
+from sqlalchemy import make_url, text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chainsight_server.auth.keys import create_api_key  # noqa: E402
-from chainsight_server.auth.sessions import add_member, create_user  # noqa: E402
-from chainsight_server.db import create_engine  # noqa: E402
-from chainsight_server.db.projects import create_project  # noqa: E402
-from chainsight_server.settings import get_settings  # noqa: E402
-from tests import events as ev  # noqa: E402
-from tests.test_projector import scenario  # noqa: E402
+from chainsight_server.auth.keys import create_api_key
+from chainsight_server.auth.sessions import add_member, create_user
+from chainsight_server.db import create_engine
+from chainsight_server.db.projects import create_project
+from chainsight_server.settings import get_settings
+from tests import events as ev
+from tests.test_projector import scenario
 
 EMAIL = "dev@chainsight.local"
 SLUG = "acme-support"
@@ -55,8 +55,21 @@ def runs() -> list[list[dict[str, Any]]]:
     return [with_trace(denied, "refund order 42 (denied)"), with_trace(scenario(), "refund order 42 (retried)")]
 
 
-async def setup(password: str) -> tuple[str, str]:
-    engine = create_engine(get_settings())
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def refuse_remote(database_url: str) -> None:
+    """The seeded owner has a published password: never seed a shared database by accident."""
+    host = make_url(database_url).host or "localhost"  # no host: a local Unix socket
+    if host not in LOCAL_HOSTS:
+        raise SystemExit(f"refusing to seed {host}: this script is for a local database (pass --force to override)")
+
+
+async def setup(password: str, force: bool) -> tuple[str, str]:
+    settings = get_settings()
+    if not force:
+        refuse_remote(settings.database_url)
+    engine = create_engine(settings)
     try:
         async with engine.begin() as conn:
             user_id = await conn.scalar(text("SELECT user_id FROM users WHERE email = :e"), {"e": EMAIL})
@@ -88,8 +101,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--api", default="http://localhost:8000")
     parser.add_argument("--password", default="chainsight-dev-password")
+    parser.add_argument("--force", action="store_true", help="seed a database that is not on this machine")
     args = parser.parse_args()
-    agent_key, tool_key = asyncio.run(setup(args.password))
+    agent_key, tool_key = asyncio.run(setup(args.password, args.force))
     for events in runs():
         send(args.api, agent_key, tool_key, events)
     print(f"login: {EMAIL} / {args.password}\nproject: {SLUG}\nagent key: {agent_key}\ntool key: {tool_key}")
