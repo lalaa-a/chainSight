@@ -56,3 +56,49 @@ export function sessionFrom(res: Response): { value: string; maxAge?: number } |
   }
   return null;
 }
+
+export type Sent<T> = { ok: true; data: T } | { ok: false; message: string };
+
+type ProblemBody = { title?: string; detail?: string; errors?: { loc: string[]; msg: string }[] };
+
+/**
+ * A change (POST or PATCH, JSON body) made with the signed-in user's session. A missing or expired
+ * session goes to /login; every other failure comes back as a sentence the form can show.
+ */
+export async function send<T>(method: "POST" | "PATCH", path: string, body?: unknown): Promise<Sent<T>> {
+  const { redirect } = await import("next/navigation");
+  const session = await sessionToken();
+  if (!session) return redirect("/login");
+  const via = await forwarded();
+  if (!via) return { ok: false, message: "Make this change from the ChainSight dashboard." };
+
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase()}/api/v1${path}`, {
+      method,
+      headers: {
+        accept: "application/json",
+        cookie: `${SESSION_COOKIE}=${session}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...via,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    return { ok: false, message: "ChainSight's API did not answer. Reload the page to see whether the change was made." };
+  }
+  if (res.status === 401) return redirect("/login");
+  if (res.ok) return { ok: true, data: (await res.json()) as T };
+
+  const problem = (await res.json().catch(() => null)) as ProblemBody | null;
+  if (res.status === 403 && problem?.title !== "Cross-site request refused") {
+    return { ok: false, message: "Only a project owner can make this change." };
+  }
+  if (res.status === 422 && problem?.errors?.length) {
+    const fields = problem.errors.map((e) => `${e.loc.filter((l) => l !== "body").join(".") || "request"}: ${e.msg}`);
+    return { ok: false, message: `Check the values. ${fields.join("; ")}.` };
+  }
+  return { ok: false, message: problem?.detail ?? problem?.title ?? `The change failed (API status ${res.status}).` };
+}

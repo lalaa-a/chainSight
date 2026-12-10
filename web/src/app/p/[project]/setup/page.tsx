@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { IconAlert, IconCheck } from "@/components/icons";
 import { PageHeading, PageSkeleton } from "@/components/page";
+import { NewKeyForm } from "@/components/settings/new-key-form";
 import { CodeBlock, SnippetTabs } from "@/components/setup/snippet-tabs";
 import { api } from "@/lib/api/client";
 import type { ApiKey } from "@/lib/api/types";
@@ -106,9 +108,21 @@ async function Setup({ params }: Pick<PageProps<"/p/[project]/setup">, "params">
           {agentKey && <KeyRow k={agentKey} />}
           {toolKey && <KeyRow k={toolKey} />}
         </div>
+        {!(agentKey && toolKey) && (
+          <div className="mt-3">
+            <p className="mb-2 text-[13px] text-ink-2">
+              {agentKey ? "Create a tool key, bound to the tool it reports for." : toolKey ? "Create an agent key." : "Create an agent key, then a tool key."}
+            </p>
+            <NewKeyForm project={project} />
+          </div>
+        )}
         <p className="mt-2 text-[12.5px] text-ink-3">
-          A full key is shown once, when it is created; store it as a secret named CHAINSIGHT_API_KEY. The prototype keeps only
-          prefixes.
+          A full key is shown once, when it is created; store it as a secret named CHAINSIGHT_API_KEY. ChainSight keeps only its
+          prefix and a hash. Manage every key under{" "}
+          <Link href={`/p/${encodeURIComponent(project)}/settings#keys`} className="underline">
+            Settings
+          </Link>
+          .
         </p>
       </Step>
 

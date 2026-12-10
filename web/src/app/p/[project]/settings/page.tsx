@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { PageHeading, PageSkeleton, Section } from "@/components/page";
-import { ScopeList } from "@/components/marks";
-import { api } from "@/lib/api/client";
+import { NewKeyForm } from "@/components/settings/new-key-form";
+import { RevokeKeyButton } from "@/components/settings/revoke-key-button";
+import { SettingsForm } from "@/components/settings/settings-form";
+import { api, API_MODE } from "@/lib/api/client";
 import { day, time } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -11,7 +13,7 @@ export const metadata: Metadata = { title: "Settings" };
 export default function SettingsPage({ params }: PageProps<"/p/[project]/settings">) {
   return (
     <>
-      <PageHeading title="Settings" lede="Keys and project behaviour. Read-only in the prototype; editing arrives with the API." />
+      <PageHeading title="Settings" lede="Keys and project behaviour. Only project owners can change them." />
       <Suspense fallback={<PageSkeleton rows={4} />}>
         <Settings params={params} />
       </Suspense>
@@ -20,18 +22,6 @@ export default function SettingsPage({ params }: PageProps<"/p/[project]/setting
 }
 
 const th = "px-3 py-2 text-left text-[12px] font-semibold text-ink-3";
-
-function Setting({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-1 border-b border-rule-2 py-3 last:border-b-0 sm:grid-cols-[220px_1fr] sm:gap-4">
-      <dt>
-        <span className="text-[13.5px] font-semibold text-ink">{label}</span>
-        {hint && <span className="block text-[12.5px] text-ink-3">{hint}</span>}
-      </dt>
-      <dd className="text-[13.5px] text-ink">{children}</dd>
-    </div>
-  );
-}
 
 async function Settings({ params }: Pick<PageProps<"/p/[project]/settings">, "params">) {
   const { project } = await params;
@@ -46,6 +36,7 @@ async function Settings({ params }: Pick<PageProps<"/p/[project]/settings">, "pa
         title="API keys"
         description="Agent keys send agent events. A tool key is bound to one tool. A key's secret is shown once, when it is created."
       >
+        <NewKeyForm project={project} />
         <div className="relative overflow-x-auto rounded-xl border border-rule bg-paper">
           <table className="w-full min-w-[760px] border-collapse">
             <thead className="border-b border-rule">
@@ -83,16 +74,7 @@ async function Settings({ params }: Pick<PageProps<"/p/[project]/settings">, "pa
                       )}
                     </td>
                     <td className="px-3 py-2.5 text-right">
-                      {!revoked && (
-                        <button
-                          type="button"
-                          disabled
-                          title="Read-only in the prototype"
-                          className="rounded-md border border-rule px-2 py-0.5 text-[12.5px] font-semibold text-ink-3"
-                        >
-                          Revoke
-                        </button>
-                      )}
+                      {!revoked && <RevokeKeyButton project={project} keyId={k.key_id} label={k.label} />}
                     </td>
                   </tr>
                 );
@@ -102,24 +84,12 @@ async function Settings({ params }: Pick<PageProps<"/p/[project]/settings">, "pa
         </div>
       </Section>
 
-      <Section id="project-settings" title="Project settings" description="Read-only in the prototype.">
-        <dl className="rounded-xl border border-rule bg-paper px-4">
-          <Setting label="Retention" hint="Raw events and run detail are deleted after this">
-            {settings.retention_days} days
-          </Setting>
-          <Setting label="Settle window" hint="Quiet time after the root claim before verdicts are final">
-            {settings.settle_after_s} seconds
-          </Setting>
-          <Setting label="Sensitive scope patterns" hint="An unused match makes excess privilege medium severity">
-            <ScopeList scopes={settings.sensitive_scope_patterns} />
-          </Setting>
-          <Setting label="Identity scopes" hint="Ignored by the excess-privilege rule">
-            <ScopeList scopes={settings.identity_scopes} />
-          </Setting>
-          <Setting label="Ruleset version" hint="Set by the server">
-            <span className="font-mono text-[12.5px]">{settings.ruleset_version}</span>
-          </Setting>
-        </dl>
+      <Section
+        id="project-settings"
+        title="Project settings"
+        description={API_MODE === "live" ? undefined : "The sample-data demo shows these values but does not save changes."}
+      >
+        <SettingsForm project={project} settings={settings} />
       </Section>
     </>
   );

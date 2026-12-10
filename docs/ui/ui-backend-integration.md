@@ -55,7 +55,7 @@ Single seam: all code that needs data imports from `web/src/lib/api/client.ts`. 
 | `exportRun(project, traceId)` | `GET /projects/{project}/runs/{trace_id}/export` | `EvidenceBundle` | Run chain (Export evidence) |
 | `getSettings(project)` (added to the Round 2 brief's list) | `GET /projects/{project}/settings` | `ProjectSettings` | Settings, Permissions (sensitive patterns) |
 
-Round 3 mutations (not in the prototype): `POST /projects/{project}/keys` -> `CreatedApiKey` (secret returned once); revoke key; update settings. Paths and verbs are **Proposed** until the OpenAPI document exists; they travel through the BFF handler.
+Mutations: `POST /projects/{project}/keys` -> `CreatedApiKey` (secret returned once), `POST /projects/{project}/keys/{key_id}/revoke` -> `ApiKey`, `PATCH /projects/{project}/settings` -> `ProjectSettings`. They are server actions in `lib/api/project-actions.ts` (Settings page, and Setup step 2 while a key is missing), not BFF calls: each sends JSON with the session cookie and the browser's `Origin` through `send()` in `lib/api/upstream.ts`, then calls `refresh()` so the page re-reads. Next.js checks the action's `Origin`; the API checks it again and authorises the owner. A 403 shows "Only a project owner can make this change."; a 422 names the field. The settings action also checks each scope entry against the API's patterns first, to name the bad entry in plain words. Revoking takes two clicks ("Revoke", then "Revoke now"). In `mock` mode the forms render and every submit answers that the sample-data demo does not save changes.
 
 Notes:
 
@@ -228,7 +228,7 @@ Fixtures live in `web/src/lib/mock/` and implement the same functions as live mo
 6. Build `/login`, logout, and the 401 redirect (ADR-0016); keep the cookie HttpOnly. **Done.**
 7. Mark the data functions uncached (section 5) and verify with the Next.js 16 docs how fetch caching is opted out.
 8. Add the polling hook (section 5): visibility-aware, 3 s, stops on settle. The prototype has none, so a running run stays as rendered.
-9. Enable cursor "Load more" and the mutations (create/revoke key, settings).
+9. Enable cursor "Load more" and the mutations (create/revoke key, settings). Mutations **done** (section 2).
 10. Hide the "Prototype synthetic data" badge when `CHAINSIGHT_API_MODE=live` (still shown for demo data via the API's project flag if needed).
 11. Seed the backend with S1-S7 via the demo suite and compare live responses with the mock fixtures (same findings, verdicts, statuses). Until the demo suite exists, `server/scripts/seed_dev.py` seeds the two S1 runs (denied, and retried to success).
 12. Set `CHAINSIGHT_API_MODE=live` and `CHAINSIGHT_API_URL`; restart; walk the journey (Runs -> Run -> Hop -> Verification -> Permissions -> Export) and run the accessibility checks in [ui-spec.md section 9](ui-spec.md#9-accessibility-wcag-21-aa).
@@ -238,7 +238,7 @@ Fixtures live in `web/src/lib/mock/` and implement the same functions as live mo
 
 | # | Question | Proposed answer |
 |---|---|---|
-| Q1 | Endpoints missing from `types.ts` comments: setup, settings, key mutations, revoke | Use the paths in section 2; confirm in OpenAPI |
+| Q1 | Endpoints missing from `types.ts` comments: setup, settings, key mutations, revoke | **Resolved:** the paths in section 2, as the API serves them |
 | Q2 | Where do the sensitive-scope patterns and ruleset version for the UI come from? | **Resolved:** `getSettings` returns `ProjectSettings`, which now carries a read-only `ruleset_version`. Earlier alternative: add `sensitive_scopes` to `PermissionsReport` |
 | Q3 | Permissions cards list findings that belong to no run; how to link them? | **Resolved:** `AgentPermissions.findings[]` lists run-level findings, each with its `trace_id` |
 | Q4 | `RunSummary` has no per-hop data for the runs-list break marker | **Resolved:** `RunSummary.flagged_hop` (`from_agent`, `to_agent`, `reason`) |
