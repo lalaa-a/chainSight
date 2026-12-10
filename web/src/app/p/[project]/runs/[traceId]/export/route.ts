@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiBase, sessionToken } from "@/lib/api/upstream";
+import { apiBase, isProjectSlug, sessionToken } from "@/lib/api/upstream";
 
 /**
  * Live mode: the evidence bundle exactly as the API sealed it (query-api §8), passed through with
@@ -11,6 +11,7 @@ import { apiBase, sessionToken } from "@/lib/api/upstream";
 export async function GET(request: Request, { params }: RouteContext<"/p/[project]/runs/[traceId]/export">) {
   if (process.env.CHAINSIGHT_API_MODE !== "live") return new NextResponse(null, { status: 404 });
   const { project, traceId } = await params;
+  if (!isProjectSlug(project) || !/^[0-9a-f]{32}$/.test(traceId)) return failure(404, "No such run.");
   const runPage = `/p/${encodeURIComponent(project)}/runs/${encodeURIComponent(traceId)}`;
   const signIn = () => NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(runPage)}`, request.url));
   const session = await sessionToken();

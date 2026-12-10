@@ -5,40 +5,52 @@
  */
 import { refresh } from "next/cache";
 import type { ApiKey, CreatedApiKey, ProjectSettings } from "./types";
-import { send } from "./upstream";
+import { isProjectSlug, isUuid, send } from "./upstream";
 
 const DEMO = "The sample-data demo does not save changes. Connect the API to make this change.";
 const isLive = () => process.env.CHAINSIGHT_API_MODE === "live";
-const projectPath = (form: FormData) => `/projects/${encodeURIComponent(String(form.get("project") ?? ""))}`;
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
+/** null when the form's project is not a project slug, so it cannot reshape the upstream path. */
+function projectPath(form: FormData): string | null {
+  const project = text(form, "project");
+  return isProjectSlug(project) ? `/projects/${project}` : null;
+}
+const NO_PROJECT = "This page's project is not valid. Reload the page.";
 
-export type NewKeyState = { error: string | null; created: CreatedApiKey | null };
+export type NewKeyValues = { role: string; label: string; bound_name: string };
+/** `created` is this submit's new key only; the form keeps earlier ones itself. */
+export type NewKeyState = { error: string | null; created: CreatedApiKey | null; values: NewKeyValues | null };
 
-export async function createKey(_: NewKeyState, form: FormData): Promise<NewKeyState> {
-  const role = text(form, "role");
-  const label = text(form, "label");
-  const bound = text(form, "bound_name");
-  if (role !== "agent" && role !== "tool") return { error: "Choose agent or tool.", created: null };
-  if (!label) return { error: "Give the key a label, such as where it runs.", created: null };
-  if (role === "tool" && !bound) return { error: "Name the tool this key reports for.", created: null };
-  if (!isLive()) return { error: DEMO, created: null };
+/** Takes the form only: the caller does not pass its previous state, which may hold a secret, back up here. */
+export async function createKey(form: FormData): Promise<NewKeyState> {
+  const values = { role: text(form, "role"), label: text(form, "label"), bound_name: text(form, "bound_name") };
+  const fail = (error: string): NewKeyState => ({ error, created: null, values });
+  const { role, label, bound_name: bound } = values;
+  if (role !== "agent" && role !== "tool") return fail("Choose agent or tool.");
+  if (!label) return fail("Give the key a label, such as where it runs.");
+  if (role === "tool" && !bound) return fail("Name the tool this key reports for.");
+  if (!isLive()) return fail(DEMO);
+  const path = projectPath(form);
+  if (!path) return fail(NO_PROJECT);
 
-  const sent = await send<CreatedApiKey>("POST", `${projectPath(form)}/keys`, {
+  const sent = await send<CreatedApiKey>("POST", `${path}/keys`, {
     role,
     label,
     ...(role === "tool" ? { bound_name: bound } : {}),
   });
-  if (!sent.ok) return { error: sent.message, created: null };
+  if (!sent.ok) return fail(sent.message);
   refresh();
-  return { error: null, created: sent.data };
+  return { error: null, created: sent.data, values: null };
 }
 
 export type RevokeState = { error: string | null };
 
 export async function revokeKey(_: RevokeState, form: FormData): Promise<RevokeState> {
   if (!isLive()) return { error: DEMO };
-  const keyId = encodeURIComponent(text(form, "key_id"));
-  const sent = await send<ApiKey>("POST", `${projectPath(form)}/keys/${keyId}/revoke`);
+  const path = projectPath(form);
+  const keyId = text(form, "key_id");
+  if (!path || !isUuid(keyId)) return { error: NO_PROJECT };
+  const sent = await send<ApiKey>("POST", `${path}/keys/${keyId}/revoke`);
   if (!sent.ok) return { error: sent.message };
   refresh();
   return { error: null };
@@ -87,8 +99,10 @@ export async function saveSettings(_: SettingsState, form: FormData): Promise<Se
     badEntry("Identity scopes", identity, SCOPE, "Use up to 128 printable ASCII characters per scope.");
   if (bad) return fail(bad);
   if (!isLive()) return fail(DEMO);
+  const path = projectPath(form);
+  if (!path) return fail(NO_PROJECT);
 
-  const sent = await send<ProjectSettings>("PATCH", `${projectPath(form)}/settings`, {
+  const sent = await send<ProjectSettings>("PATCH", `${path}/settings`, {
     retention_days: retention,
     settle_after_s: settle,
     sensitive_scope_patterns: patterns,

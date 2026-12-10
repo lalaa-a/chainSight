@@ -42,7 +42,9 @@ export function safeNext(next: FormDataEntryValue | null): string {
   // Browsers drop tabs and newlines inside URLs ("/\t/evil.com" becomes "//evil.com"), and read "\" as "/".
   if (!value.startsWith("/") || /[\u0000-\u001f\u007f\\]/.test(value)) return "/";
   const url = new URL(value, "http://dashboard.invalid");
-  return url.origin === "http://dashboard.invalid" ? url.pathname + url.search + url.hash : "/";
+  // "/.//evil.com" parses to the pathname "//evil.com", which the browser reads as another host.
+  if (url.origin !== "http://dashboard.invalid" || url.pathname.startsWith("//")) return "/";
+  return url.pathname + url.search + url.hash;
 }
 
 /** The session cookie the API set, and how long it lives. */
@@ -56,6 +58,10 @@ export function sessionFrom(res: Response): { value: string; maxAge?: number } |
   }
   return null;
 }
+
+/** The API's own formats, checked before an id goes into an upstream path ("." and ".." would reshape it). */
+export const isProjectSlug = (s: string) => /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(s);
+export const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
 export type Sent<T> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -90,7 +96,13 @@ export async function send<T>(method: "POST" | "PATCH", path: string, body?: unk
     return { ok: false, message: "ChainSight's API did not answer. Reload the page to see whether the change was made." };
   }
   if (res.status === 401) return redirect("/login");
-  if (res.ok) return { ok: true, data: (await res.json()) as T };
+  if (res.ok) {
+    try {
+      return { ok: true, data: (await res.json()) as T };
+    } catch {
+      return { ok: false, message: "The API's answer was unreadable. Reload the page to see whether the change was made." };
+    }
+  }
 
   const problem = (await res.json().catch(() => null)) as ProblemBody | null;
   if (res.status === 403 && problem?.title !== "Cross-site request refused") {

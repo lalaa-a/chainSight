@@ -38,9 +38,13 @@ SLUG = "acme-support"
 def with_trace(events: list[dict[str, Any]], label: str) -> list[dict[str, Any]]:
     """A copy of a run under a fresh trace id and fresh event ids."""
     trace = secrets.token_hex(16)
+    invocations: dict[str, str] = {}  # a tool's invocation ids are unique, so each copy needs its own
     out = []
     for e in events:
         e = ev.clone(e, event_id=ev.uuid7(), trace_id=trace)
+        if e["type"] == "tool.report":
+            old = e["data"]["invocation_id"]
+            e["data"]["invocation_id"] = e["span_id"] = invocations.setdefault(old, secrets.token_hex(8))
         if e["type"] == "claim.reported" and e["data"]["subject"]["type"] == "run":
             e["data"]["subject"]["id"] = trace
         if e["type"] == "run.started":
@@ -60,8 +64,12 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 def refuse_remote(database_url: str) -> None:
     """The seeded owner has a published password: never seed a shared database by accident."""
-    host = make_url(database_url).host or "localhost"  # no host: a local Unix socket
-    if host not in LOCAL_HOSTS:
+    url = make_url(database_url)
+    query_host = url.query.get("host")  # libpq also takes the host from ?host=
+    hosts = [url.host or "localhost"] + ([query_host] if isinstance(query_host, str) else list(query_host or []))
+    for host in hosts:
+        if host in LOCAL_HOSTS or host.startswith("/"):  # no host, or a /path: a local Unix socket
+            continue
         raise SystemExit(f"refusing to seed {host}: this script is for a local database (pass --force to override)")
 
 
