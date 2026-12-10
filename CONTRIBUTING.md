@@ -29,7 +29,7 @@ Suggested scopes: `web`, `server`, `sdk`, `demo`, `deploy`, `adr`, `api`, `plan`
 
 ## Pull request checklist
 
-- [ ] Tests added or updated; relevant tests and `npm run build` / `npm run lint` pass
+- [ ] Tests added or updated; relevant tests and `npm run build` / `npm run lint` / `npm run test:e2e` pass
 - [ ] Docs updated (including the status line and links)
 - [ ] ADR added or superseded if the architecture changed
 - [ ] Contract changes (ingest, query, `web/src/lib/api/types.ts`) reviewed by the owning workstream
@@ -71,6 +71,7 @@ npm install
 npm run dev     # http://localhost:3000, runs on typed fixtures of S1-S7
 npm run build   # production build
 npm run lint    # eslint
+npm run test:e2e  # Playwright, mock mode, on its own production build at :3100 (first time: npx playwright install chromium)
 ```
 
 Note: `web/AGENTS.md` says this Next.js version (16.x) has breaking changes; read `web/node_modules/next/dist/docs/` before changing framework-level code.
