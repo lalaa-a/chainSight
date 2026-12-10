@@ -4,7 +4,8 @@
  * (query-api §13; ADR-0010). The API authorises every call; these only shape the request and the reply.
  */
 import { refresh } from "next/cache";
-import type { ApiKey, CreatedApiKey, ProjectSettings } from "./types";
+import { redirect } from "next/navigation";
+import type { ApiKey, CreatedApiKey, ProjectSettings, ProjectSummary } from "./types";
 import { isProjectSlug, isUuid, send } from "./upstream";
 
 const DEMO = "The sample-data demo does not save changes. Connect the API to make this change.";
@@ -111,4 +112,23 @@ export async function saveSettings(_: SettingsState, form: FormData): Promise<Se
   if (!sent.ok) return fail(sent.message);
   refresh();
   return { error: null, saved: true, values: null };
+}
+
+export type NewProjectState = { error: string | null; values: { name: string; slug: string } | null };
+
+/** Any signed-in user may create a project and becomes its owner; setup is the next step. */
+export async function createProject(_: NewProjectState, form: FormData): Promise<NewProjectState> {
+  const values = { name: text(form, "name"), slug: text(form, "slug") };
+  const fail = (error: string): NewProjectState => ({ error, values });
+  if (!values.name) return fail("Give the project a name.");
+  if (values.name.length > 80) return fail("Keep the name to 80 characters.");
+  if (/[\u0000-\u001f\u007f]/.test(values.name)) return fail("The name cannot contain control characters.");
+  if (!isProjectSlug(values.slug)) {
+    return fail("The slug is 3 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit.");
+  }
+  if (!isLive()) return fail(DEMO);
+
+  const sent = await send<ProjectSummary>("POST", "/projects", values);
+  if (!sent.ok) return fail(sent.message);
+  redirect(`/p/${sent.data.slug}/setup`);
 }

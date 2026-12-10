@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Logo } from "@/components/icons";
 import { RunStatusBadge } from "@/components/marks";
-import { EmptyState, PageHeading, Skeleton } from "@/components/page";
+import { NewProjectForm } from "@/components/new-project-form";
+import { EmptyState, PageHeading, Section, Skeleton } from "@/components/page";
 import { ModeBadge } from "@/components/shell/mode-badge";
 import { SignOutButton } from "@/components/shell/sign-out-button";
 import { ThemeSwitch } from "@/components/shell/theme-switch";
@@ -34,6 +35,9 @@ export default function ProjectsPage() {
         <Suspense fallback={<Skeleton className="h-36 w-full max-w-md" />}>
           <Projects />
         </Suspense>
+        <Section id="new-project" title="New project" description="You become its owner. Next you create its keys and instrument your agents.">
+          <NewProjectForm />
+        </Section>
       </main>
     </div>
   );
@@ -42,7 +46,7 @@ export default function ProjectsPage() {
 async function Projects() {
   const projects = await api.listProjects();
   if (!projects.length) {
-    return <EmptyState title="No projects yet" description="Projects are created in the dashboard once accounts exist." />;
+    return <EmptyState title="No projects yet" description="Create one below to start collecting runs." />;
   }
   return (
     <ul className="grid gap-4 md:grid-cols-2">
