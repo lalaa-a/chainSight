@@ -119,7 +119,7 @@ sequenceDiagram
 | CSRF | `GET` requests are side-effect free. Mutating requests go through the BFF only, which (a) requires `SameSite=Lax` cookies, (b) rejects requests whose `Origin` header does not match the dashboard origin, and (c) requires a custom header `X-ChainSight-CSRF` (**Proposed**) that cross-site forms cannot set. No CSRF token storage in the browser. |
 | Redirect after login | Only same-origin relative `next` values are accepted. |
 | Implementation | `lib/api/session.ts`: `signIn` and `signOut` server actions (Next.js checks a server action's `Origin` itself) forward the browser's `Origin` and client IP to the API and copy its `cs_session` cookie onto the dashboard origin (`HttpOnly`, `SameSite=Lax`, `Secure` in production). `src/proxy.ts` sends a request without the cookie to `/login?next=…` before rendering; `live()` sends only `cs_session` upstream and redirects to `/login` on a 401 (an expired session). |
-| Prototype | `mock` mode skips all of this; every request behaves as an authorised member of `acme-support`. |
+| Prototype | `mock` mode has no API session. It still walks through sign-in: `/login` accepts one published demo account (`lib/demo-account.ts`, shown on the page with a "Use the demo account" button), the proxy requires its cookie, and Sign out clears it. The account guards nothing, since every screen shows fixtures. |
 
 ## 5. Caching and freshness
 
