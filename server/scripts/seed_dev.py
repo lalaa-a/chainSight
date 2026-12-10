@@ -7,7 +7,8 @@ Dev only: it reuses the test suite's event builders, so it needs the dev depende
     uv run uvicorn chainsight_server.main:app            # in another shell, and the worker
     uv run python scripts/seed_dev.py --api http://localhost:8000
 
-Prints the dashboard login and the two API keys. Run it again to add more runs to the same project
+Posts S1 (denied, and retried to success) and S2-S7 of findings-rules §7. Prints the dashboard login and the
+two API keys. Run it again to add more runs to the same project
 (the user and project are reused; new keys are made each time).
 """
 
@@ -29,6 +30,7 @@ from chainsight_server.db import create_engine
 from chainsight_server.db.projects import create_project
 from chainsight_server.settings import get_settings
 from tests import events as ev
+from tests.scenarios import SCENARIOS
 from tests.test_projector import scenario
 
 EMAIL = "dev@chainsight.local"
@@ -56,7 +58,8 @@ def with_trace(events: list[dict[str, Any]], label: str) -> list[dict[str, Any]]
 def runs() -> list[list[dict[str, Any]]]:
     full = scenario()
     denied = [e for i, e in enumerate(full) if i not in (9, 10, 11)]  # no retry: the refund stays denied
-    return [with_trace(denied, "refund order 42 (denied)"), with_trace(scenario(), "refund order 42 (retried)")]
+    s1 = [with_trace(denied, "Refund order 42 (denied)"), with_trace(scenario(), "Refund order 42 (retried)")]
+    return s1 + [build() for build in SCENARIOS.values()]  # S2-S7: fresh trace and invocation ids per call
 
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}

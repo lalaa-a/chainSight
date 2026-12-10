@@ -512,7 +512,7 @@ Strategy and CI wiring: [testing-strategy](../plan/testing-strategy.md). Server-
 | Layer | What is tested |
 |---|---|
 | Unit | `verdicts` tables and `run_status`; `findings` rules F1–F5 on hand-built graphs; `finding_id` stability; validators and regexes |
-| Scenario oracle | S1–S7 event fixtures posted through the real API, settled by the real worker against PostgreSQL 16; stored verdicts, findings and statuses must equal the [oracle](../architecture/findings-rules.md#7-scenario-catalogue-and-test-oracle) |
+| Scenario oracle | S1–S7 event fixtures posted through the real API, settled by the real worker against PostgreSQL 16; stored verdicts, findings and statuses must equal the [oracle](../architecture/findings-rules.md#7-scenario-catalogue-and-test-oracle). Built: S1 in `test_settlement`, S2–S7 as hand-written SDK-shaped streams in `tests/scenarios.py` checked by `test_scenario_streams` (until the WS4 demo suite replays them through the real SDKs) |
 | Property | Shuffle and duplicate each scenario's events and split them into random batches: the projected rows, verdicts and findings must be identical (out-of-order and idempotency) |
 | Contract | Role matrix (agent key posting `tool.report` gets `403`; tool key for another tool gets `403`); `extra=forbid`; response shapes against `types.ts`; problem+json bodies |
 | Privacy | Canary secret placed in every field the SDKs touch; after the demo suite, a scan of every table must not find it ([overview §1](../architecture/overview.md#architectural-drivers)) |
@@ -530,3 +530,4 @@ Strategy and CI wiring: [testing-strategy](../plan/testing-strategy.md). Server-
 | Aggregate retention | `max(retention_days, 35)` days |
 | Manifest changes and settled runs | Not re-evaluated until a `recompute_run` |
 | Step-credential `kind` | Hops are classified `forwarded` by fingerprint equality; a step's outbound credential reuses the agent's working token, so F2 considers hop credentials only ([findings-rules §5 F2](../architecture/findings-rules.md#f2--token-forwarded-or-shared--credential_forwarded-credential_shared)) |
+| Hop that delegates nothing (S7) | `hop.sent` and `hop.received` require a credential, but in S7 each agent calls with its own service key and hands the next agent nothing. The S7 stream sends an opaque per-hop session credential (`kind: unknown`, no scopes, `scope_source: unknown`) and the stored results equal the oracle. Carrying the service key on the hop instead adds `credential_forwarded` at billing → orders and `credential_shared` at support-agent, which the oracle does not list. To confirm with WS1: what the SDK sends when an A2A call carries no credential (this convention, or make the hop credential optional in the event schema) |
