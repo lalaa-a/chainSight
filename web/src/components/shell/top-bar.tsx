@@ -2,6 +2,7 @@ import { api } from "@/lib/api/client";
 import type { ReactNode } from "react";
 import { Breadcrumb } from "./breadcrumb";
 import { ModeBadge } from "./mode-badge";
+import { SignOutButton } from "./sign-out-button";
 import { TraceSearch } from "./trace-search";
 
 export async function TopBar({ params }: { params: Promise<{ project: string }> }) {
@@ -14,6 +15,7 @@ export async function TopBar({ params }: { params: Promise<{ project: string }> 
       <div className="ml-auto flex w-full min-w-0 items-center gap-3 sm:w-auto">
         <TraceSearch base={base} />
         <ModeBadge />
+        <SignOutButton />
       </div>
     </TopBarFrame>
   );

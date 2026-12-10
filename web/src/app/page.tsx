@@ -4,6 +4,7 @@ import { Logo } from "@/components/icons";
 import { RunStatusBadge } from "@/components/marks";
 import { EmptyState, PageHeading, Skeleton } from "@/components/page";
 import { ModeBadge } from "@/components/shell/mode-badge";
+import { SignOutButton } from "@/components/shell/sign-out-button";
 import { ThemeSwitch } from "@/components/shell/theme-switch";
 import { api } from "@/lib/api/client";
 import { RUN_STATUSES } from "@/lib/labels";
@@ -21,6 +22,7 @@ export default function ProjectsPage() {
         </span>
         <span className="ml-auto flex items-center gap-3">
           <ModeBadge />
+          <SignOutButton />
           <ThemeSwitch />
         </span>
       </header>

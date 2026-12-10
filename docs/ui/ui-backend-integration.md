@@ -99,10 +99,10 @@ sequenceDiagram
     Br->>N: GET page (no session)
     N-->>Br: redirect /login?next=...
     D->>Br: email + password
-    Br->>N: POST login (route handler)
+    Br->>N: POST login (server action)
     N->>API: POST /auth/login
     API-->>N: 200 + Set-Cookie (HttpOnly session)
-    N-->>Br: Set-Cookie passed through, redirect to next
+    N-->>Br: same cookie set on the dashboard origin, redirect to next
     Br->>N: GET page (cookie)
     N->>API: GET /projects/... (cookie forwarded)
     API-->>N: 200 data
@@ -118,6 +118,7 @@ sequenceDiagram
 | Logout | `POST` through the BFF; API invalidates the session and clears the cookie. |
 | CSRF | `GET` requests are side-effect free. Mutating requests go through the BFF only, which (a) requires `SameSite=Lax` cookies, (b) rejects requests whose `Origin` header does not match the dashboard origin, and (c) requires a custom header `X-ChainSight-CSRF` (**Proposed**) that cross-site forms cannot set. No CSRF token storage in the browser. |
 | Redirect after login | Only same-origin relative `next` values are accepted. |
+| Implementation | `lib/api/session.ts`: `signIn` and `signOut` server actions (Next.js checks a server action's `Origin` itself) forward the browser's `Origin` and client IP to the API and copy its `cs_session` cookie onto the dashboard origin (`HttpOnly`, `SameSite=Lax`, `Secure` in production). `src/proxy.ts` sends a request without the cookie to `/login?next=…` before rendering; `live()` sends only `cs_session` upstream and redirects to `/login` on a 401 (an expired session). |
 | Prototype | `mock` mode skips all of this; every request behaves as an authorised member of `acme-support`. |
 
 ## 5. Caching and freshness
@@ -163,7 +164,7 @@ The API returns RFC 9457 problem details (`Problem`: `type`, `title`, `status`, 
 
 | Status | UI result | Notes |
 |---|---|---|
-| 401 | Redirect to `/login?next=<current route>` | In the BFF, return 401 to the client hook, which navigates to `/login`. Not in the prototype. |
+| 401 | Redirect to `/login?next=<current route>` | No cookie: `proxy.ts` redirects with `next`. Expired session: `live()` redirects to `/login` (without `next`) |
 | 403 | "You don't have access to this project" page with a link to Projects | Shown in place of the page content, shell stays |
 | 404 | "Not found" state ("No run with this trace id in <project>") with a link back to the list | Used for unknown project, run, hop or step; an unknown hop/step in a drawer shows an in-drawer message instead of a page |
 | 400 / 422 | Inline "Those filters aren't valid" with Reset (e.g. bad cursor, bad `window`) | Should not occur from the UI; log to console in development |
@@ -178,7 +179,7 @@ Problem `title` is shown in a collapsed "Details" disclosure along with `instanc
 |---|---|
 | Evidence | "Export evidence (JSON)" saves the `EvidenceBundle` (`bundle_version`, `generated_at`, `project`, `run`, `hops`, `steps`, `sha256`). Live: `exportRun`, `GET .../export` through the BFF, `Accept: application/json`. Prototype: the button assembles the bundle in the browser from the run, hops and steps already on the page; there is no `exportRun` in `client.ts` yet |
 | File | `chainsight-<trace_id>.json`, UTF-8, pretty-printed with 2 spaces |
-| Mechanism | The browser fetches the BFF URL and saves the blob via an anchor `download` attribute; or the button is a plain link to the BFF URL with `Content-Disposition: attachment` (**Proposed** for live, so no large JSON is held in JS) |
+| Mechanism | Live: the button is a plain link to the route handler `/p/{project}/runs/{trace_id}/export`, which passes the API's bundle through unchanged (compact JSON) with its `Content-Disposition: attachment` and `no-store`. Prototype: the browser builds and saves the blob |
 | Integrity | Live: `sha256` is computed server-side over the canonical JSON of the other fields (query-api section 8); the UI displays it ("SHA-256 <first 12>…") after export and does not recompute. Prototype: the browser computes it with Web Crypto over the same canonical form (keys sorted, no whitespace). The file itself is pretty-printed, so to verify: parse it, drop `sha256`, canonicalise, hash, compare |
 | Content | Metadata and hashes only (no prompts, payloads or raw tokens), as [domain-model section 7](../architecture/domain-model.md#7-invariants) |
 | Errors | Same mapping as section 7; failure shows a toast "Export failed" with Retry |
@@ -222,12 +223,12 @@ Fixtures live in `web/src/lib/mock/` and implement the same functions as live mo
 3. Add the CI drift check (section 9).
 4. Implement the `live` branch of each function in `client.ts`: base URL from `CHAINSIGHT_API_URL`, cookie forwarded from the incoming request, `Problem` -> `ApiError` (section 7).
 5. Implement the BFF route handler `/api/cs/[...path]`: allow-list `/api/v1` paths, forward method, body and cookie, enforce Origin and CSRF header for non-GET, pass through status and problem body. Verify route-handler APIs against the Next.js 16 docs.
-6. Build `/login`, logout, and the 401 redirect (ADR-0016); keep the cookie HttpOnly.
+6. Build `/login`, logout, and the 401 redirect (ADR-0016); keep the cookie HttpOnly. **Done.**
 7. Mark the data functions uncached (section 5) and verify with the Next.js 16 docs how fetch caching is opted out.
 8. Add the polling hook (section 5): visibility-aware, 3 s, stops on settle. The prototype has none, so a running run stays as rendered.
 9. Enable cursor "Load more" and the mutations (create/revoke key, settings).
 10. Hide the "Prototype synthetic data" badge when `CHAINSIGHT_API_MODE=live` (still shown for demo data via the API's project flag if needed).
-11. Seed the backend with S1-S7 via the demo suite and compare live responses with the mock fixtures (same findings, verdicts, statuses).
+11. Seed the backend with S1-S7 via the demo suite and compare live responses with the mock fixtures (same findings, verdicts, statuses). Until the demo suite exists, `server/scripts/seed_dev.py` seeds the two S1 runs (denied, and retried to success).
 12. Set `CHAINSIGHT_API_MODE=live` and `CHAINSIGHT_API_URL`; restart; walk the journey (Runs -> Run -> Hop -> Verification -> Permissions -> Export) and run the accessibility checks in [ui-spec.md section 9](ui-spec.md#9-accessibility-wcag-21-aa).
 13. Remove or keep the mock layer behind the mode switch for demos and tests.
 
