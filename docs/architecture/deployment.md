@@ -2,7 +2,7 @@
 
 > **Status:** Draft for Round 2 · **Owner:** WS4
 
-How ChainSight runs locally, self-hosted, in CI and as a hosted demo. Container view: [overview §3](overview.md#3-containers-c4-level-2) and [diagrams §11](diagrams.md#11-deployment). Decisions: [ADR-0007](../decisions/0007-modular-monolith-fastapi.md), [ADR-0008](../decisions/0008-postgres-store-and-job-queue.md), [ADR-0012](../decisions/0012-flat-monorepo-layout.md). Nothing here exists yet; commands, module paths and variable names are **Proposed** until the server is built.
+How ChainSight runs locally, self-hosted, in CI and as a hosted demo. Container view: [overview §3](overview.md#3-containers-c4-level-2) and [diagrams §11](diagrams.md#11-deployment). Decisions: [ADR-0007](../decisions/0007-modular-monolith-fastapi.md), [ADR-0008](../decisions/0008-postgres-store-and-job-queue.md), [ADR-0012](../decisions/0012-flat-monorepo-layout.md). Built: Docker Compose (§2), its variables (§3), health checks (§5) and the CI jobs `server`, `web` and `images` (§8). Everything else is **Proposed**.
 
 ## 1. Environments
 
@@ -15,164 +15,58 @@ How ChainSight runs locally, self-hosted, in CI and as a hosted demo. Container 
 
 ## 2. Docker Compose
 
-Proposed `deploy/docker-compose.yml`. The `demo` profile adds the three agents, a mock token service and the mock orders tool. Use `docker compose --profile demo up`.
+`deploy/docker-compose.yml` runs Postgres, the API, the worker and the dashboard:
 
-```yaml
-name: chainsight
-
-x-server-env: &server-env
-  DATABASE_URL: postgresql+asyncpg://chainsight:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/chainsight
-  CHAINSIGHT_LOG_LEVEL: ${CHAINSIGHT_LOG_LEVEL:-info}
-
-services:
-  postgres:
-    image: postgres:16
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: chainsight
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
-      POSTGRES_DB: chainsight
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U chainsight -d chainsight"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    # not published to the host; reachable only on the compose network
-
-  api:
-    build: { context: ../server, dockerfile: Dockerfile }
-    image: chainsight-server:dev
-    restart: unless-stopped
-    depends_on:
-      postgres: { condition: service_healthy }
-    environment:
-      <<: *server-env
-      CHAINSIGHT_SECRET_KEY: ${CHAINSIGHT_SECRET_KEY:?set CHAINSIGHT_SECRET_KEY}
-      CHAINSIGHT_DEFAULT_RETENTION_DAYS: ${CHAINSIGHT_DEFAULT_RETENTION_DAYS:-30}
-      CHAINSIGHT_COOKIE_SECURE: ${CHAINSIGHT_COOKIE_SECURE:-true}
-      CHAINSIGHT_SEED_DEMO: ${CHAINSIGHT_SEED_DEMO:-false}
-    # migrations run before the server starts; one replica only should run them
-    command: >
-      sh -c "alembic upgrade head &&
-             uvicorn chainsight_server.main:app --host 0.0.0.0 --port 8000"
-    ports:
-      - "8000:8000"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/readyz')"]
-      interval: 10s
-      timeout: 3s
-      retries: 6
-
-  worker:
-    image: chainsight-server:dev
-    restart: unless-stopped
-    depends_on:
-      api: { condition: service_healthy }   # api has applied migrations
-    environment:
-      <<: *server-env
-      CHAINSIGHT_SECRET_KEY: ${CHAINSIGHT_SECRET_KEY:?set CHAINSIGHT_SECRET_KEY}
-      CHAINSIGHT_WORKER_POLL_S: ${CHAINSIGHT_WORKER_POLL_S:-1}
-    command: python -m chainsight_server.worker
-
-  web:
-    build: { context: ../web, dockerfile: Dockerfile }
-    image: chainsight-web:dev
-    restart: unless-stopped
-    depends_on:
-      api: { condition: service_healthy }
-    environment:
-      INTERNAL_API_URL: http://api:8000
-      NEXT_PUBLIC_DATA_MODE: api           # "fixtures" for the prototype
-      SESSION_COOKIE_SECURE: ${CHAINSIGHT_COOKIE_SECURE:-true}
-    ports:
-      - "3000:3000"
-
-  # ---- demo profile: synthetic scenario S1-S7 ----
-  token-service:
-    profiles: [demo]
-    build: { context: ../demo, dockerfile: Dockerfile }
-    command: python -m demo.token_service        # mock RFC 8693 exchange, synthetic users
-    environment:
-      DEMO_SIGNING_SECRET: ${DEMO_SIGNING_SECRET:-demo-only-not-a-secret}
-
-  orders-db:
-    profiles: [demo]
-    build: { context: ../demo, dockerfile: Dockerfile }
-    command: python -m demo.orders_tool          # uses Tool SDK
-    depends_on: { api: { condition: service_healthy } }
-    environment:
-      CHAINSIGHT_API_KEY: ${DEMO_TOOL_KEY:?run seed and set DEMO_TOOL_KEY}
-      CHAINSIGHT_INGEST_URL: http://api:8000
-      CHAINSIGHT_TOOL: orders-db
-
-  orders-agent:
-    profiles: [demo]
-    build: { context: ../demo, dockerfile: Dockerfile }
-    command: python -m demo.orders_agent
-    depends_on: [orders-db, token-service]
-    environment: &demo-agent-env
-      CHAINSIGHT_API_KEY: ${DEMO_AGENT_KEY:?run seed and set DEMO_AGENT_KEY}
-      CHAINSIGHT_INGEST_URL: http://api:8000
-      TOKEN_SERVICE_URL: http://token-service:9000
-      ORDERS_DB_URL: http://orders-db:9100
-      CHAINSIGHT_AGENT: orders-agent
-
-  billing-agent:
-    profiles: [demo]
-    build: { context: ../demo, dockerfile: Dockerfile }
-    command: python -m demo.billing_agent
-    depends_on: [orders-agent]
-    environment:
-      <<: *demo-agent-env
-      CHAINSIGHT_AGENT: billing-agent
-      ORDERS_AGENT_URL: http://orders-agent:9200
-
-  support-agent:
-    profiles: [demo]
-    build: { context: ../demo, dockerfile: Dockerfile }
-    command: python -m demo.support_agent
-    depends_on: [billing-agent]
-    environment:
-      <<: *demo-agent-env
-      CHAINSIGHT_AGENT: support-agent
-      BILLING_AGENT_URL: http://billing-agent:9300
-
-volumes:
-  pgdata:
+```bash
+cp deploy/.env.example deploy/.env   # set POSTGRES_PASSWORD and the admin account
+docker compose -f deploy/docker-compose.yml up --build
 ```
 
-Notes:
+Open <http://localhost:3000> and sign in with `CHAINSIGHT_ADMIN_EMAIL` / `CHAINSIGHT_ADMIN_PASSWORD`. That account is created on first start when the database has no users. Create a project, then its keys on the Setup page. SDKs send events to <http://localhost:8000>.
 
-- Keys cannot exist before a project does. Proposed bootstrap: with `CHAINSIGHT_SEED_DEMO=true` the api creates a demo project on first start and prints one agent key and one tool key once to its log; the operator copies them to `.env` as `DEMO_AGENT_KEY` and `DEMO_TOOL_KEY`. (Alternative: a CLI `python -m chainsight_server.seed`.) Never enable seeding on an internet-facing instance.
-- Only the api and web ports are published. Postgres stays internal. Put a TLS-terminating reverse proxy in front for anything beyond localhost.
-- Only a tool key is bound to `orders-db`; the demo agents share one agent key for simplicity (agent names come from `init`).
+| Service | Image | Notes |
+|---|---|---|
+| `postgres` | `postgres:16-alpine` | Not published; volume `pgdata` |
+| `api` | `server/Dockerfile` | Runs `alembic upgrade head`, then uvicorn on 8000 with `--no-proxy-headers` (the app reads `X-Forwarded-For` itself, §3). Healthy when `/readyz` is |
+| `worker` | same image | `python -m chainsight_server.worker`; starts after the api is healthy, so migrations have run |
+| `web` | `web/Dockerfile` | Next.js standalone server on 3000, built with `CHAINSIGHT_API_MODE=live`; calls the API at `http://api:8000` |
+
+Choices:
+
+- Ports bind to `127.0.0.1` unless `CHAINSIGHT_BIND` says otherwise. Put a TLS-terminating proxy in front for anything beyond localhost, and keep `CHAINSIGHT_COOKIE_SECURE=true` there.
+- The network has a fixed subnet (`172.30.57.0/24`) so the dashboard has a fixed address (`.10`). `CHAINSIGHT_TRUSTED_PROXY_IPS` names only that address, not the subnet: traffic to the published API port arrives from the subnet's gateway, and trusting it would let any caller choose its throttling IP.
+- The browser-facing dashboard origin (`CHAINSIGHT_DASHBOARD_ORIGIN`, default `http://localhost:3000`) becomes the API's `CHAINSIGHT_ALLOWED_ORIGINS`. Change it with `CHAINSIGHT_WEB_PORT`.
+- The dashboard sets its own session cookie `Secure` whenever it runs as a production build, whatever `CHAINSIGHT_COOKIE_SECURE` says (that variable sets only the API's cookie, which the dashboard does not pass to browsers). Chrome and Firefox accept a `Secure` cookie on `http://localhost`; Safari may not (unverified), and no browser accepts it over plain HTTP to another host. Use HTTPS beyond localhost.
+- `CHAINSIGHT_DASHBOARD_ORIGIN` is one exact origin: opening the dashboard at `http://127.0.0.1:3000` when it says `http://localhost:3000` makes every change fail as a cross-site request.
+- Sign-in throttling: without an edge proxy (`CHAINSIGHT_TRUST_FORWARDED_FOR=false`, the default) every sign-in reaches the API from the dashboard's address, so the per-IP limit is one bucket for all users. Five wrong passwords from anyone then block every sign-in for 15 minutes; the per-email limit is unaffected. This is the v1 accepted risk in [backend-design §14](../backend/backend-design.md#14-authentication); an internet-facing instance should sit behind a proxy that appends the client address and set the flag.
+- `POSTGRES_PASSWORD` is placed in a URL unescaped, so use URL-safe characters: `openssl rand -hex 24`.
+- Base images use version tags, not digests. Pin digests for a release build.
+- The mode is read at build time too (pages prerendered without a request), so the image is built for the mode it runs. A live-mode build needs no API URL.
+- Not yet built: the `demo` profile (token service, orders tool, three agents; WS4-06 to WS4-09) and a demo-seeding bootstrap. Until then, `server/scripts/seed_dev.py` fills a local database with S1-S7.
 
 ## 3. Environment variables per service
 
-| Service | Variable | Required | Default | Meaning |
+The server reads `CHAINSIGHT_*` variables ([backend-design §15](../backend/backend-design.md)); this table lists what compose sets.
+
+| Service | Variable | Required | Default in compose | Meaning |
 |---|---|---|---|---|
-| postgres | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | yes | `chainsight` / none / `chainsight` | Database bootstrap |
-| api | `DATABASE_URL` | yes | none | SQLAlchemy async URL |
-| api | `CHAINSIGHT_SECRET_KEY` | yes | none | Signs sessions; 32+ random bytes |
-| api | `CHAINSIGHT_DEFAULT_RETENTION_DAYS` | no | `30` | Default for new projects (hosted demo: 14) |
-| api | `CHAINSIGHT_COOKIE_SECURE` | no | `true` | Set `false` only for plain-HTTP localhost |
-| api | `CHAINSIGHT_ALLOWED_ORIGINS` | no | none | Only if browsers call the API directly (BFF normally avoids this) |
-| api | `CHAINSIGHT_MAX_BATCH_EVENTS`, `CHAINSIGHT_MAX_BODY_BYTES` | no | `500`, `524288` | Ingest limits ([diagrams §4](diagrams.md#4-ingest-settlement-and-findings)) |
-| api | `CHAINSIGHT_SEED_DEMO` | no | `false` | Demo bootstrap |
-| worker | `DATABASE_URL`, `CHAINSIGHT_SECRET_KEY` | yes | none | As above |
-| worker | `CHAINSIGHT_WORKER_POLL_S` | no | `1` | Job poll interval |
-| worker | `CHAINSIGHT_SALT_ENCRYPTION_KEY` | no | none | Proposed, see [security-privacy §5](security-privacy.md#5-stride-threat-table) threat 6 |
-| web | `INTERNAL_API_URL` | yes | none | Server-side API base (BFF) |
-| web | `NEXT_PUBLIC_DATA_MODE` | no | `api` | `fixtures` or `api` (verify name against the prototype in `web/`) |
-| web | `SESSION_COOKIE_SECURE` | no | `true` | Cookie flag |
-| demo agents | `CHAINSIGHT_API_KEY`, `CHAINSIGHT_INGEST_URL`, `CHAINSIGHT_AGENT` | yes | none | SDK config ([sdk-design §8](../sdk/sdk-design.md#8-configuration)) |
-| demo tool | `CHAINSIGHT_API_KEY`, `CHAINSIGHT_INGEST_URL`, `CHAINSIGHT_TOOL` | yes | none | Same, with a tool key |
+| postgres | `POSTGRES_PASSWORD` | yes | none | Database password, also in the api's URL |
+| api, worker | `CHAINSIGHT_DATABASE_URL` | yes | built from `POSTGRES_PASSWORD` | SQLAlchemy async URL |
+| api, worker | `CHAINSIGHT_PUBLIC_INGEST_URL` | yes | `http://localhost:8000` | Ingest address shown on the Setup page |
+| api, worker | `CHAINSIGHT_ALLOWED_ORIGINS` | yes | `CHAINSIGHT_DASHBOARD_ORIGIN` | Origins the dashboard API accepts changes from |
+| api | `CHAINSIGHT_BOOTSTRAP_ADMIN_EMAIL`, `_PASSWORD` | first start | from `CHAINSIGHT_ADMIN_EMAIL`, `CHAINSIGHT_ADMIN_PASSWORD` | First user, created only when there are none; password 12+ characters |
+| api | `CHAINSIGHT_COOKIE_SECURE` | no | `true` | `false` only for plain-HTTP localhost |
+| api | `CHAINSIGHT_TRUSTED_PROXY_IPS` | no | the dashboard's address | Addresses or CIDR ranges whose `X-Forwarded-For` names the client |
+| api | `CHAINSIGHT_DEFAULT_RETENTION_DAYS` | no | `14` | Default for new projects |
+| web | `CHAINSIGHT_API_MODE` | no | `live` (image build arg) | `mock` serves the sample data |
+| web | `CHAINSIGHT_API_URL` | live mode | `http://api:8000` | Server-side API base (BFF) |
+| web | `CHAINSIGHT_TRUST_FORWARDED_FOR` | no | `false` | `true` only behind an edge proxy that appends the real client |
+| compose | `CHAINSIGHT_BIND`, `CHAINSIGHT_WEB_PORT`, `CHAINSIGHT_API_PORT` | no | `127.0.0.1`, `3000`, `8000` | Published addresses |
+| demo agents and tool (later) | `CHAINSIGHT_API_KEY`, `CHAINSIGHT_INGEST_URL`, `CHAINSIGHT_AGENT` / `CHAINSIGHT_TOOL` | yes | none | SDK config ([sdk-design §8](../sdk/sdk-design.md#8-configuration)) |
 
 ## 4. Migrations
 
-Alembic runs `alembic upgrade head` before the api accepts traffic (see compose `command`). Rules (Proposed):
+Alembic runs `alembic upgrade head` before the api accepts traffic (the `CMD` of `server/Dockerfile`). Rules (Proposed):
 
 | Rule | Reason |
 |---|---|
@@ -188,7 +82,7 @@ Alembic runs `alembic upgrade head` before the api accepts traffic (see compose 
 | `GET /healthz` | api | Process is up; no dependencies checked |
 | `GET /readyz` | api | Database reachable and migrations at head |
 | Worker | worker | Proposed: writes a heartbeat row; job lag (oldest due job age) exposed on the api's metrics and checked by `readyz` as a warning, not a failure |
-| Web | web | `GET /` returns 200 (verify the route in the build) |
+| Web | web | `GET /login` returns 200 (compose healthcheck) |
 
 ## 6. Backups (self-host)
 
@@ -227,6 +121,8 @@ Risk: **free instances sleep** after inactivity. A sleeping api drops no data (S
 
 Pipeline order: lint → unit → contract → scenarios → web-build → e2e → release.
 
+Built so far (`.github/workflows/ci.yml`): `server` (ruff, pytest with the scenario oracle on a Postgres 16 service), `web` (eslint, tsc, `next build`, Playwright on fixtures) and `images` (builds both Docker images, no push).
+
 ```mermaid
 flowchart LR
     lint --> unit --> contract --> scenarios --> webbuild["web build"] --> e2e --> release
@@ -237,7 +133,7 @@ flowchart LR
 
 | Secret | Where it lives | Rule |
 |---|---|---|
-| DB password, `CHAINSIGHT_SECRET_KEY` | `.env` (git-ignored) locally; host secret store in the hosted demo; GitHub Actions secrets in CI | Never committed; `.env.example` holds placeholders only |
+| DB password, bootstrap admin password | `.env` (git-ignored) locally; host secret store in the hosted demo; GitHub Actions secrets in CI | Never committed; `.env.example` holds placeholders only |
 | Ingest API keys | Environment variables of each agent and tool | Shown once; rotate by create, deploy, revoke ([security-privacy §6](security-privacy.md#6-api-key-management)) |
 | Fingerprint salt | Database; never in env, logs or the dashboard | Optional encryption with `CHAINSIGHT_SALT_ENCRYPTION_KEY` (Proposed) |
 | Demo secrets | Obviously fake values, flagged "demo only" | Never reused anywhere else |

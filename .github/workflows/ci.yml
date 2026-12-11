@@ -77,3 +77,12 @@ jobs:
           name: playwright-traces
           path: web/test-results/
           retention-days: 7
+
+  images:
+    name: docker images (build only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t chainsight-server:ci server
+      - run: docker build -t chainsight-web:ci web

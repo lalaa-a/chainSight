@@ -34,10 +34,12 @@ export class ApiError extends Error {
 }
 
 async function live<T>(path: string): Promise<T | null> {
-  const base = process.env.CHAINSIGHT_API_URL;
-  if (!base) throw new Error("Set CHAINSIGHT_API_URL when CHAINSIGHT_API_MODE=live");
+  // Read the request first: while prerendering at build time this defers the page to request time,
+  // so a live-mode build needs no API URL (the Docker image gets it only at run time).
   const { cookies } = await import("next/headers");
   const session = (await cookies()).get("cs_session")?.value;
+  const base = process.env.CHAINSIGHT_API_URL;
+  if (!base) throw new Error("Set CHAINSIGHT_API_URL when CHAINSIGHT_API_MODE=live");
   if (!session) await signInFirst();
   const res = await fetch(`${base}/api/v1${path}`, {
     // Only the session cookie goes upstream, never the dashboard's other cookies.

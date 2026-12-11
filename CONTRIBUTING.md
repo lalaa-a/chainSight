@@ -78,7 +78,7 @@ Note: `web/AGENTS.md` says this Next.js version (16.x) has breaking changes; rea
 
 ### Server and SDK
 
-`server/` (FastAPI API and worker) uses Python 3.12 or newer, [uv](https://docs.astral.sh/uv/), `ruff` and `pytest`; setup and tests are in [server/README.md](server/README.md). `sdk/python/` (the `chainsight` package), `demo/` and `deploy/` (Docker Compose) arrive later in Phase 2 ([roadmap](docs/plan/roadmap.md)).
+`server/` (FastAPI API and worker) uses Python 3.12 or newer, [uv](https://docs.astral.sh/uv/), `ruff` and `pytest`; setup and tests are in [server/README.md](server/README.md). `deploy/docker-compose.yml` runs the whole stack (Postgres, API, worker, dashboard; [deployment §2](docs/architecture/deployment.md#2-docker-compose)). CI (`.github/workflows/ci.yml`) runs server lint and tests and the web lint, types, build and e2e on every pull request. `sdk/python/` (the `chainsight` package) and `demo/` arrive later in Phase 2 ([roadmap](docs/plan/roadmap.md)).
 
 ## Issue labels
 
