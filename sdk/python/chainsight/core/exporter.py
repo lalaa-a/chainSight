@@ -89,9 +89,9 @@ class Exporter:
 
         The parent's queued events stay with the parent. The salt is kept (same project).
         """
-        server, self.server = self.server, None
+        server, tasks, self.server = self.server, list(self._tasks), None
         self._start()
-        self.server = server
+        self.server, self._tasks = server, tasks  # e.g. the tool manifest keeps being published
 
     # --- hot path ------------------------------------------------------------------------
 

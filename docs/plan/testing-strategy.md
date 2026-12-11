@@ -49,7 +49,7 @@ Most tests are at the bottom: the `findings` package is pure (no I/O), which kee
 
 ## 4. Scenario oracle (S1-S7)
 
-The scenario runner replays S1-S7 through the real SDKs, ingest and worker with scripted deterministic agents (no LLM; [R7](risk-register.md)). For each scenario the test asserts **equality**, not "contains":
+The scenario runner replays S1-S7 through the real SDKs, ingest and worker with scripted deterministic agents (no LLM; [R7](risk-register.md)). Today S1 runs this way (`server/tests/test_sdk_e2e.py`: three agents and a FastAPI tool on the public SDK API, their batches posted to ingest unchanged, then settled); S2-S7 are replayed from hand-built event streams until the demo agents exist. For each scenario the test asserts **equality**, not "contains":
 
 | Asserted | Compared with |
 |---|---|

@@ -6,6 +6,7 @@ It never blocks or changes a call (ADR-0002). Only operations declared with ``@c
 so health checks and other routes stay out of the record.
 """
 
+import contextlib
 import functools
 import hashlib
 import inspect
@@ -94,17 +95,28 @@ class _Tool:
         key = json.dumps(body, sort_keys=True)
         if key == self._manifest_sent or time.monotonic() < self._manifest_next:
             return False
-        r = http.put(f"/v1/tools/{self.emitter.name}/manifest", json=body)
+        try:
+            r = http.put(f"/v1/tools/{self.emitter.name}/manifest", json=body)
+        except httpx.TransportError:
+            self._back_off(None)
+            return False
         if r.status_code == 200:
             self._manifest_sent, self._manifest_wait = key, 0.0
             return False  # keep watching: operations declared later publish again
         if r.status_code == 429 or r.status_code >= 500:
-            self._manifest_wait = min(300.0, max(10.0, self._manifest_wait * 2))
-            self._manifest_next = time.monotonic() + random.uniform(self._manifest_wait / 2, self._manifest_wait)
+            self._back_off(r.headers.get("Retry-After"))
             return False
         guard.warn_once("manifest", "chainsight: publishing the %s manifest answered %s (a tool key bound to "
                         "this tool is needed); not retried", self.emitter.name, r.status_code)  # fmt: skip
         return True
+
+    def _back_off(self, retry_after: str | None) -> None:
+        """At most 6 manifest calls a minute per key (ingest-api §10): wait 10 s, doubling to 5 min."""
+        self._manifest_wait = min(300.0, max(10.0, self._manifest_wait * 2))
+        wait = random.uniform(self._manifest_wait / 2, self._manifest_wait)
+        with contextlib.suppress(ValueError):
+            wait = max(wait, float(retry_after)) if retry_after else wait
+        self._manifest_next = time.monotonic() + min(wait, 300.0)
 
 
 _client: _Tool | None = None
@@ -170,7 +182,7 @@ def operation(name: str, requires: Iterable[str] = (), effect: EffectKind = "non
     try:
         if effect not in _EFFECTS:
             raise ValueError(f"effect must be one of {_EFFECTS}")
-        op = Operation(limits.operation(name), tuple(limits.scopes(list(requires))), effect, bool(idempotent),
+        op = Operation(limits.operation(name), tuple(limits.scopes(list(requires))[:32]), effect, bool(idempotent),
                        limits.printable(resource_pattern))  # fmt: skip
         with _ops_lock:
             _operations[op.name] = op
@@ -187,6 +199,7 @@ def operation(name: str, requires: Iterable[str] = (), effect: EffectKind = "non
                 _name_operation(op)
                 return await fn(*args, **kwargs)
 
+            async_handler.__chainsight_op__ = op  # type: ignore[attr-defined]
             return async_handler
 
         @functools.wraps(fn)
@@ -194,6 +207,7 @@ def operation(name: str, requires: Iterable[str] = (), effect: EffectKind = "non
             _name_operation(op)
             return fn(*args, **kwargs)
 
+        handler.__chainsight_op__ = op  # type: ignore[attr-defined]
         return handler
 
     return wrap
@@ -269,6 +283,7 @@ class invocation:
         self._args = (headers, credential, operation)
         self.inv: Invocation | None = None
         self.status: int | None = None
+        self.endpoint: Any = None  # the routed handler (ASGI scope["endpoint"]), for calls refused before it ran
         self._token: Any = None
 
     def __enter__(self) -> "invocation":
@@ -316,14 +331,21 @@ class invocation:
 
     def _report(self, exc: BaseException | None) -> None:
         client, inv = _get(), self.inv
+        if inv is not None and inv.operation is None:
+            # Refused before the handler body ran (an auth dependency, validation): name it from the route.
+            inv.operation = getattr(self.endpoint, "__chainsight_op__", None)
         if client is None or inv is None or inv.reported or inv.operation is None:
             return
         inv.reported = True
         op = inv.operation
-        status = self.status if exc is None else 500
+        # Once the response has started, its status is what the caller got: an error after that (the client
+        # went away mid-body) does not turn a success into a failure.
+        status = self.status if self.status is not None else (500 if exc is not None else None)
+        if self.status is not None:
+            exc = None
         missing_default = []
         if inv.view.scope_source != "unknown":  # scopes known: name what the operation needs and the call lacked
-            missing_default = [s for s in op.requires if s not in inv.view.scopes]
+            missing_default = [s for s in op.requires if not _held(s, inv.view.scopes)]
         if inv.decision is not None:
             decision = inv.decision
         elif status is not None and status in (401, 403):
@@ -339,7 +361,8 @@ class invocation:
             outcome = "succeeded"
         else:
             outcome = "failed"
-        eff = inv.effect or {"kind": op.effect if outcome == "succeeded" else "none", "resource_ref": None,
+        changed = outcome == "succeeded" and not inv.replayed  # a replay returns a stored result, changing nothing
+        eff = inv.effect or {"kind": op.effect if changed else "none", "resource_ref": None,
                              "version_before": None, "version_after": None, "digest_after": None}  # fmt: skip
         r = inv.received
         kind = client.registry.classify(inv.view, inbound=None, receiver=client.emitter.name)
@@ -379,7 +402,10 @@ class ASGIMiddleware:
             await send(message)
 
         async with call:
-            await self.app(scope, receive, send_wrapper)
+            try:
+                await self.app(scope, receive, send_wrapper)
+            finally:
+                call.endpoint = scope.get("endpoint")  # Starlette's router sets it on this scope
 
 
 # --- helpers -------------------------------------------------------------------------------
@@ -399,7 +425,14 @@ def _bearer(headers: Any) -> str | None:
     if not value:
         return None
     scheme, _, token = value.strip().partition(" ")
-    return token.strip() if scheme.lower() == "bearer" and token.strip() else value.strip()
+    if scheme.lower() == "bearer":
+        return token.strip() or None  # a bare "Bearer" carries no credential
+    return value.strip()
+
+
+def _held(scope: str, scopes: Iterable[str]) -> bool:
+    """Exact match, or a held ``prefix:*`` covering the scope (as the server's findings rules read it)."""
+    return any(h == scope or (h.endswith(":*") and scope.startswith(h[:-1])) for h in scopes)
 
 
 def declared(name: str) -> Mapping[str, Any] | None:

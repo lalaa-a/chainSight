@@ -4,7 +4,8 @@ import json
 
 import httpx
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 
 import chainsight as cs
 import chainsight.tool as cst
@@ -52,6 +53,34 @@ async def cancel(oid: int, fail: str = ""):
     if fail:
         raise HTTPException(int(fail))
     return {"ok": True}
+
+
+def require_owner(oid: int):
+    if oid != 42:
+        raise HTTPException(403, "not your order")  # refused before the handler body runs
+
+
+@app.delete("/orders/{oid}", dependencies=[Depends(require_owner)])
+@cst.operation("orders.delete", requires=["orders:write"], effect="deleted")
+async def delete(oid: int):
+    return {"ok": True}
+
+
+@app.post("/orders/{oid}/replay")
+@cst.operation("orders.replay", requires=["orders:write"], effect="updated", idempotent=True)
+async def replay(oid: int):
+    cst.replayed()
+    return {"ok": True}
+
+
+@app.get("/orders/{oid}/export")
+@cst.operation("orders.export", requires=["orders:read"])
+async def export(oid: int):
+    async def body():
+        yield b"a"
+        raise ConnectionResetError("client went away")
+
+    return StreamingResponse(body())
 
 
 @app.get("/healthz")
@@ -227,3 +256,56 @@ async def test_plain_asgi_apps_work_without_a_framework(stack):
         async with cs.step("orders-db", "orders.ping"):
             await h.get("http://orders-db/")
     assert stack.reports()[0]["data"]["outcome"] == "succeeded"
+
+
+# --- review follow-ups ---------------------------------------------------------------------
+
+
+async def test_refusals_in_a_dependency_are_reported(stack):
+    async with cs.serve(credential=READ_WRITE), stack.client(READ_WRITE) as http:
+        async with cs.step("orders-db", "orders.delete"):
+            assert (await http.delete("/orders/7")).status_code == 403
+    d = stack.reports()[0]["data"]
+    assert (d["operation"], d["decision"]["result"], d["outcome"]) == ("orders.delete", "denied", "denied")
+    assert d["decision"]["missing_scopes"] == []  # orders:write was held: refused for another reason
+
+
+def test_wildcard_scopes_count_as_held():
+    assert cst._held("orders:write", ["orders:*"]) and not cst._held("customers:read", ["orders:*"])
+
+
+async def test_a_replay_without_an_effect_changes_nothing(stack):
+    async with cs.serve(credential=READ_WRITE), stack.client(READ_WRITE) as http:
+        async with cs.step("orders-db", "orders.replay"):
+            await http.post("/orders/42/replay", headers={"Idempotency-Key": "k"})
+    d = stack.reports()[0]["data"]
+    assert d["outcome"] == "succeeded" and d["effect"]["kind"] == "none" and d["idempotency"]["replayed"] is True
+
+
+async def test_an_error_after_the_response_started_keeps_its_status(stack):
+    async with cs.serve(credential=READ_ONLY), stack.client(READ_ONLY) as http:
+        async with cs.step("orders-db", "orders.export"):
+            with pytest.raises(ConnectionResetError):
+                await http.get("/orders/42/export")
+    d = stack.reports()[0]["data"]
+    assert (d["decision"]["result"], d["outcome"]) == ("allowed", "succeeded")
+
+
+def test_a_bare_bearer_header_is_no_credential():
+    assert cst._bearer({"authorization": "Bearer"}) is None
+    assert cst._bearer({"authorization": "Bearer abc"}) == "abc"
+
+
+def test_manifest_backs_off_on_network_errors(stack):
+    calls = []
+
+    def down(request):
+        calls.append(request)
+        raise httpx.ConnectError("down")
+
+    client = cst._client
+    with httpx.Client(transport=httpx.MockTransport(down), base_url="http://ingest") as http:
+        client._manifest_sent = None
+        assert client.publish_manifest(http) is False
+        assert client.publish_manifest(http) is False  # waiting: no second call yet
+    assert len(calls) == 1 and client._manifest_next > 0
