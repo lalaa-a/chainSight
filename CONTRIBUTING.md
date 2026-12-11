@@ -73,6 +73,7 @@ npm run dev     # http://localhost:3000, runs on typed fixtures of S1-S7
 npm run build   # production build
 npm run lint    # eslint
 npm run test:e2e  # Playwright, mock mode, on its own production build at :3100 (first time: npx playwright install chromium)
+npm run test:e2e:live  # against a running stack (compose or local): see web/playwright.live.config.ts
 npm run gen:api   # after a server API change: regenerate src/lib/api/generated.ts from docs/api/openapi.json
 ```
 

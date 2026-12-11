@@ -232,7 +232,7 @@ Fixtures live in `web/src/lib/mock/` and implement the same functions as live mo
 9. Enable cursor "Load more" and the mutations (create/revoke key, settings). Mutations **done** (section 2).
 10. **Done.** Hide the "Prototype synthetic data" badge when `CHAINSIGHT_API_MODE=live` (still shown for demo data via the API's project flag if needed).
 11. Seed the backend with S1-S7 via the demo suite and compare live responses with the mock fixtures (same findings, verdicts, statuses). Until the demo suite exists, `server/scripts/seed_dev.py` seeds S1 (denied, and retried to success) and S2–S7 from `server/tests/scenarios.py`; each settles to its catalogue status.
-12. Set `CHAINSIGHT_API_MODE=live` and `CHAINSIGHT_API_URL`; restart; walk the journey (Runs -> Run -> Hop -> Verification -> Permissions -> Export) and run the accessibility checks in [ui-spec.md section 9](ui-spec.md#9-accessibility-wcag-21-aa).
+12. Set `CHAINSIGHT_API_MODE=live` and `CHAINSIGHT_API_URL`; restart; walk the journey (Runs -> Run -> Hop -> Verification -> Permissions -> Export) and run the accessibility checks in [ui-spec.md section 9](ui-spec.md#9-accessibility-wcag-21-aa). `npm run test:e2e:live` automates part of this walk (setup, S1, drawers, export); CI runs it on the compose stack.
 13. Remove or keep the mock layer behind the mode switch for demos and tests. **Kept:** the demo, and `web/e2e` (`npm run test:e2e`), which checks sign-in, the `next` redirect rules, sign-out, the run journey and the demo's answers to every form in mock mode. Live mode is still checked by hand against a local API.
 
 ## Open questions
