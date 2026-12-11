@@ -11,7 +11,7 @@ The Agent SDK must carry **one trace ID and the chain (A→B→C)** across every
 | `trace_id` (32 hex) | Tokens, API keys, passwords, cookies |
 | The span the callee is a child of: `hop_id` for agent calls, `step_id` for tool calls (16 hex) | Prompts, message parts, tool arguments or results |
 | `chain`: agent names so far, caller last | User names, emails or other personal data (only the pseudonymous `principal_ref`) |
-| `principal_ref` (`u_` + 12 hex) and, opt-in, a non-personal `principal_alias` | |
+| `principal_ref` (`u_` + 12 hex, omitted while the SDK has not yet fetched the salt) and, opt-in, a non-personal `principal_alias` | |
 | `attempt` number (tool calls only) | |
 
 ## 2. The envelope
@@ -88,7 +88,7 @@ Both SDKs describe every credential they attach or receive with the same object:
 }
 ```
 
-**Fingerprint.** `fp = "fp_" + hex(HMAC-SHA256(project_fingerprint_salt, credential_bytes))[:20]`, computed in-process. The salt is a per-project secret that the SDK fetches once with its key (`GET /v1/sdk/config`) and keeps in memory. Keyed hashing stops anyone with database access from confirming a guessed low-entropy credential (such as a default admin ID, kagent #3052) and stops fingerprints being matched across projects. Rotating the salt starts a new `salt_epoch`; F2 compares fingerprints only within one epoch.
+**Fingerprint.** `fp = "fp_" + hex(HMAC-SHA256(project_fingerprint_salt, SHA-256(credential_bytes)))[:20]`, computed in-process. The SDK keeps only `SHA-256(credential_bytes)` once it has seen a credential and computes the keyed value when it sends the event, because the salt may still be on its way at start-up; the raw credential is never held in the SDK's queue, and no event leaves without a keyed fingerprint. The salt is a per-project secret that the SDK fetches once with its key (`GET /v1/sdk/config`) and keeps in memory. Keyed hashing stops anyone with database access from confirming a guessed low-entropy credential (such as a default admin ID, kagent #3052) and stops fingerprints being matched across projects. Rotating the salt starts a new `salt_epoch`; F2 compares fingerprints only within one epoch.
 
 **Scopes and claims.** For a JWT, the SDK decodes the payload **without verifying the signature** — ChainSight observes, it does not authorize — and keeps only `scope`/`scp`, `aud`, the `act` (RFC 8693 actor) chain and `exp`. The `sub` claim is never stored; at the root it becomes `principal_ref`. For an opaque credential (API key, service-account key), the developer declares scopes once: `cs.credential(value, scopes=[...], kind="own")`; otherwise `scope_source` is `unknown`.
 
@@ -112,4 +112,4 @@ When the developer uses the SDK's exchange helper (or reports one with `cs.recor
 
 ## 8. Principal
 
-At the root, the SDK sets `principal_ref = "u_" + hex(HMAC-SHA256(salt, subject))[:12]`, where `subject` is the inbound token's `sub` or a value the developer passes to `cs.start_run(principal=...)`. `principal_alias` (≤ 64 characters) is opt-in and meant for synthetic or role labels such as `demo-operator`; the docs and the SDK warn against putting names or emails in it. This is how the dashboard can say *"on behalf of demo-operator via support-agent → billing-agent → orders-agent"* where the tool's own log says only `service-account-7`.
+At the root, the SDK sets `principal_ref = "u_" + hex(HMAC-SHA256(salt, SHA-256(subject)))[:12]`, where `subject` is the inbound token's `sub` or a value the developer passes to `cs.start_run(principal=...)`. `principal_alias` (≤ 64 characters) is opt-in and meant for synthetic or role labels such as `demo-operator`; the docs and the SDK warn against putting names or emails in it. This is how the dashboard can say *"on behalf of demo-operator via support-agent → billing-agent → orders-agent"* where the tool's own log says only `service-account-7`.

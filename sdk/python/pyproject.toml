@@ -1,0 +1,41 @@
+[project]
+name = "chainsight"
+version = "0.1.0"
+description = "ChainSight SDK: record agent hand-offs, tool calls and claims, without sending credentials or payloads"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.6",
+    # Contract tests validate every event the SDK builds against the server's own models
+    # (sdk-design §10). The server needs Python 3.12, so on 3.11 those tests are skipped.
+    "chainsight-server ; python_version >= '3.12'",
+]
+
+[tool.uv.sources]
+chainsight-server = { path = "../../server", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["chainsight"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
