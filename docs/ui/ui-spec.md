@@ -679,7 +679,7 @@ Round 3 (**Proposed**): runs and keys as cards below 768 px, a vertical authorit
 | Zoom | Usable at 200% and 400% zoom (reflow to stacked layout) |
 | Copy | Times carry machine-readable `<time datetime>` |
 
-Verification: automated axe pass on each screen and a manual keyboard walk-through of the journey (Round 2 test plan).
+Verification: automated axe pass (WCAG 2.1 A and AA rules) on each screen in both themes, including both drawers open (`web/e2e/a11y.spec.ts`, part of `npm run test:e2e`), and a manual keyboard walk-through of the journey (Round 2 test plan). Axe finds only part of what this table asks; the walk-through still covers focus order, drawers, zoom and reduced motion.
 
 ## 10. Prototype versus Round 3
 

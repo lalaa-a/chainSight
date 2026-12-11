@@ -279,7 +279,8 @@ function ToolCell({ cell: c }: { cell: MapCell }) {
       kind="step"
       id={c.stepId}
       className="group outline-none"
-      label={`${c.operation} on ${c.resource ?? "no resource"} by ${c.caller}: tool ${OUTCOME_LABEL[c.outcome]}, verdict ${VERDICT_LABEL[c.verdict].toLowerCase()}.${others} Open the verification.`}
+      // Starts with the visible words (WCAG 2.5.3 label in name), then what the eye gets from position and colour.
+      label={`${c.operation}${c.more > 0 ? ` +${c.more} more` : ""}, ${parts.join(", ")}. On ${c.resource ?? "no resource"} by ${c.caller}, verdict ${VERDICT_LABEL[c.verdict].toLowerCase()}.${others} Open the verification.`}
     >
       <rect
         x={c.x + 8}
@@ -294,6 +295,8 @@ function ToolCell({ cell: c }: { cell: MapCell }) {
       <text x={c.x + TOOL_TEXT_DX} y={c.y - 6} dominantBaseline="central" className="fill-ink font-mono text-[12px] group-hover:underline">
         {c.operation}
         {c.more > 0 ? ` +${c.more} more` : ""}
+        {/* Not drawn; keeps the two lines apart as words in the link's text (label in name). */}
+        {" "}
       </text>
       <text x={c.x + TOOL_TEXT_DX} y={c.y + 9} dominantBaseline="central" className={cx("text-[11.5px] font-bold", OUTCOME_TEXT[c.outcome])}>
         {parts.join(", ")}
@@ -336,9 +339,9 @@ function HopBand({ hop: h, top, bottom }: { hop: MapHop; top: number; bottom: nu
     ? "chain broken"
     : [h.removed.length && `${h.removed.length} removed`, h.added.length && `${h.added.length} added`].filter(Boolean).join(", ") ||
       "no change";
+  // Read after the visible words (WCAG 2.5.3 label in name).
   const label = [
     `Hop from ${h.from} to ${h.to}`,
-    `${h.kind} credential`,
     h.removed.length ? `removed ${h.removed.join(", ")}` : "nothing removed",
     h.added.length ? `added ${h.added.join(", ")}` : "",
     h.neededRemoved.length ? `${h.neededRemoved.join(", ")} was still needed downstream` : "",
@@ -347,7 +350,7 @@ function HopBand({ hop: h, top, bottom }: { hop: MapHop; top: number; bottom: nu
     .filter(Boolean)
     .join("; ");
   return (
-    <DrawerLink kind="hop" id={h.hopId} className="group outline-none" label={`${label}. Open the hop.`}>
+    <DrawerLink kind="hop" id={h.hopId} className="group outline-none" label={`${h.kind}, ${diff}. ${label}. Open the hop.`}>
       <rect
         x={h.x1}
         y={top}
@@ -380,6 +383,7 @@ function HopBand({ hop: h, top, bottom }: { hop: MapHop; top: number; bottom: nu
         )}
       >
         {h.kind}
+        {" "}
       </text>
       <text x={cx0} y={bottom + 53} textAnchor="middle" dominantBaseline="central" className="fill-ink-2 text-[11px]">
         {diff}
