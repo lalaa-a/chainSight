@@ -28,9 +28,15 @@ function ProjectGuide() {
         <p>Choose a project to see its runs, or choose a status to open only those runs. Open a run to compare what an agent claimed with what its tool recorded.</p>
         <p><strong>Needs Attention</strong> includes Failed (a failure or contradicted claim), Unverified (not enough evidence), and Flagged (a finding to review).</p>
         <p><strong>Running</strong> means the run is still in progress. <strong>Verified</strong> means the evidence supports the result, not necessarily that an action succeeded.</p>
-        <button type="button" className="text-link underline" onClick={() => {
-          if (ref.current) { ref.current.open = false; ref.current.querySelector("summary")?.focus(); }
-        }}>Close guide</button>
+        <button
+          type="button"
+          className="inline-flex min-h-9 items-center rounded-md border border-rule bg-paper px-3 py-1.5 text-[13px] font-semibold text-ink-2 hover:border-ink-3 hover:bg-paper-2 hover:text-ink"
+          onClick={() => {
+            if (ref.current) { ref.current.open = false; ref.current.querySelector("summary")?.focus(); }
+          }}
+        >
+          Close guide
+        </button>
       </div>
     </details>
   );

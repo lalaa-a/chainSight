@@ -79,7 +79,7 @@ export function ThemeSwitch({ className }: { className?: string }) {
             aria-pressed={selected}
             onClick={() => setTheme(value)}
             className={cx(
-              "relative flex size-(--theme-segment-size) items-center justify-center rounded-md text-ink-3 hover:text-ink focus-visible:z-10 focus-visible:outline-offset-1",
+              "relative flex size-(--theme-segment-size) items-center justify-center rounded-md text-ink-3 hover:text-ink hover:inset-ring hover:inset-ring-ink-3 focus-visible:z-10 focus-visible:outline-offset-1",
               selected ? "bg-ink text-paper" : "hover:bg-paper-2",
             )}
           >

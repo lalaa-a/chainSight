@@ -173,6 +173,10 @@ body {
 
 /* In the base layer so utilities such as outline-none can opt out. */
 @layer base {
+  button:enabled:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
   :focus-visible {
     outline: 2px solid var(--link);
     outline-offset: 2px;
