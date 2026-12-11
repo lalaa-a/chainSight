@@ -5,6 +5,7 @@ that digest, and the value itself is dropped. ``Credential`` is the handle ``cs.
 is the string (so it can be put in a header), but its ``repr`` never shows the value.
 """
 
+import secrets
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -61,6 +62,11 @@ class View:
 
     def principal(self) -> PendingPrincipal | None:
         return PendingPrincipal(self.subject_digest) if self.subject_digest else None
+
+
+def absent() -> View:
+    """Stands in when no credential was given: a random fingerprint that matches nothing, kind unknown."""
+    return View(secrets.token_bytes(32), (), "unknown", (), (), None, None)
 
 
 class Registry:
