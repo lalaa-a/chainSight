@@ -87,7 +87,8 @@ def parse_envelope(value: object) -> Received | None:
     except Exception:  # unserialisable or hostile (deep nesting): missing context
         return None
     version = value.get("v")
-    if type(version) is not int or version != ENVELOPE_VERSION:  # another major version is missing context
+    # A protobuf Struct (A2A message metadata) turns 1 into 1.0; a bool or any other value is not version 1.
+    if isinstance(version, bool) or not isinstance(version, int | float) or version != ENVELOPE_VERSION:
         return None
     trace, hop = value.get("trace_id"), value.get("hop_id")
     names = limits.chain(value.get("chain"))
