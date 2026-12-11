@@ -115,7 +115,18 @@ async def test_without_context_the_call_goes_ahead_and_the_callee_starts_an_orph
     assert received["data"]["context"] == "missing" and not any(e["type"] == "hop.sent" for e in ingest.events)
 
 
-async def test_instrument_installs_both_sides(ingest):
+@pytest.fixture
+def unpatched(monkeypatch):
+    """instrument() patches classes globally: restore them after the test."""
+    from a2a.server.request_handlers import default_request_handler, default_request_handler_v2
+
+    monkeypatch.setattr(ClientFactory, "create", ClientFactory.create)
+    for cls in (default_request_handler.LegacyRequestHandler, default_request_handler_v2.DefaultRequestHandlerV2):
+        monkeypatch.setattr(cls, "__init__", cls.__init__)
+    monkeypatch.setattr(cs_a2a, "_installed", False)
+
+
+async def test_instrument_installs_both_sides(ingest, unpatched):
     cs.instrument_a2a()
     handler_card = card()
     handler = DefaultRequestHandler(agent_executor=Billing(), task_store=InMemoryTaskStore(), agent_card=handler_card)
@@ -131,3 +142,66 @@ def test_card_names_become_agent_names():
     assert cs_a2a.agent_name("Billing Agent") == "billing-agent"
     assert cs_a2a.agent_name("  Ørders__DB ") == "rders__db"
     assert cs_a2a.agent_name("!!!") == "unknown-agent"
+
+
+# --- review follow-ups ---------------------------------------------------------------------
+
+
+class Replier(AgentExecutor):
+    """Answers with a direct Message (no task), after opening a step."""
+
+    async def execute(self, context, event_queue) -> None:
+        with cs.step("orders-db", "orders.get"):
+            await event_queue.enqueue_event(new_text_message("done", role=Role.ROLE_AGENT))
+
+    async def cancel(self, context, event_queue) -> None:
+        raise NotImplementedError
+
+
+async def test_a_direct_reply_claims_the_hop_even_inside_a_step(ingest):
+    app = server(cs_a2a.wrap(Replier()))
+    with cs.start_run():
+        await call(app, [cs_a2a.Interceptor(credential=TOKEN)])
+    assert cs.flush(2)
+    received = next(e for e in ingest.events if e["type"] == "hop.received")
+    [claim] = [e for e in ingest.events if e["type"] == "claim.reported"]
+    assert claim["data"]["subject"] == {"type": "hop", "id": received["span_id"]}
+    assert claim["data"]["status"] == "completed"
+
+
+async def test_streaming_calls_carry_context(ingest):
+    c = card()
+    c.capabilities.streaming = True
+    handler = DefaultRequestHandler(agent_executor=cs_a2a.wrap(Billing()), task_store=InMemoryTaskStore(),
+                                    agent_card=c)  # fmt: skip
+    app = Starlette(routes=create_jsonrpc_routes(handler, rpc_url="/"))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://billing") as http:
+        client = ClientFactory(ClientConfig(httpx_client=http, streaming=True)).create(c, [cs_a2a.Interceptor()])
+        with cs.start_run() as run:
+            request = SendMessageRequest(message=new_text_message("refund", role=Role.ROLE_USER))
+            async for _ in client.send_message(request):
+                pass
+    assert Billing.seen["trace"] == run.trace_id
+
+
+async def test_the_legacy_handler_is_instrumented(ingest, unpatched):
+    from a2a.server.request_handlers.default_request_handler import LegacyRequestHandler
+
+    cs.instrument_a2a()
+    handler = LegacyRequestHandler(agent_executor=Billing(), task_store=InMemoryTaskStore(), agent_card=card())
+    assert isinstance(handler.agent_executor, cs_a2a.InstrumentedExecutor)
+
+
+async def test_the_callers_context_is_copied_and_other_baggage_kept(ingest):
+    from a2a.client.client import ClientCallContext
+    from a2a.client.interceptors import BeforeArgs
+
+    mine = ClientCallContext(service_parameters={"baggage": "vendor=1", "traceparent": "00-otel-span-01"})
+    args = BeforeArgs(input=SendMessageRequest(message=new_text_message("x", role=Role.ROLE_USER)),
+                      method="send_message", agent_card=card(), context=mine)  # fmt: skip
+    with cs.start_run():
+        await cs_a2a.Interceptor(credential=TOKEN).before(args)
+    assert mine.service_parameters == {"baggage": "vendor=1", "traceparent": "00-otel-span-01"}  # untouched
+    sent = args.context.service_parameters
+    assert sent["baggage"].startswith("vendor=1,cs.v=1") and sent["traceparent"] == "00-otel-span-01"
+    assert EXTENSION_URI in sent["A2A-Extensions"] and EXTENSION_URI in args.input.message.extensions

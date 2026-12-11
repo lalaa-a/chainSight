@@ -22,6 +22,7 @@ from a2a.client.client_factory import ClientFactory
 from a2a.client.interceptors import AfterArgs, BeforeArgs, ClientCallInterceptor
 from a2a.extensions.common import HTTP_EXTENSION_HEADER
 from a2a.server.agent_execution.agent_executor import AgentExecutor
+from a2a.server.events.event_queue import EventQueue
 from a2a.types.a2a_pb2 import AgentCard, AgentExtension, TaskState
 from google.protobuf import json_format
 
@@ -66,6 +67,10 @@ class Interceptor(ClientCallInterceptor):
             return
         params = dict(args.context.service_parameters or {}) if args.context else {}
         credential = _bearer(params) or self._credential
+        if credential is None:
+            guard.warn_once("a2a-credential", "chainsight: no Authorization service parameter on an A2A call; set it "
+                            "with AuthInterceptor or pass Interceptor(credential=...) (a token set as a default "
+                            "httpx header is not visible to interceptors)")  # fmt: skip
         if not message.message_id:
             message.message_id = str(uuid.uuid4())  # A2A requires one; the hop names it
         to = self._agent or agent_name(args.agent_card.name)
@@ -76,19 +81,27 @@ class Interceptor(ClientCallInterceptor):
         if EXTENSION_URI not in message.extensions:
             message.extensions.append(EXTENSION_URI)
         message.metadata.update(h.metadata)
+        merged = dict(params)
+        requested = {u.strip() for u in merged.get(HTTP_EXTENSION_HEADER, "").split(",") if u.strip()}
+        merged[HTTP_EXTENSION_HEADER] = ",".join(sorted(requested | {EXTENSION_URI}))
+        # Keep other baggage members; replace only ours. The envelope in the metadata is what the callee
+        # reads first, so an existing traceparent (OpenTelemetry's) is left as it is.
+        other = [m for m in merged.get("baggage", "").split(",") if m.strip() and not m.strip().startswith("cs.")]
+        merged["baggage"] = ",".join([*other, h.headers["baggage"]])
+        merged.setdefault("traceparent", h.headers["traceparent"])
         if args.context is None:
             from a2a.client.client import ClientCallContext
 
-            args.context = ClientCallContext()
-        merged = dict(args.context.service_parameters or {})
-        requested = {u.strip() for u in merged.get(HTTP_EXTENSION_HEADER, "").split(",") if u.strip()}
-        merged[HTTP_EXTENSION_HEADER] = ",".join(sorted(requested | {EXTENSION_URI}))
-        merged.update(h.headers)
-        args.context.service_parameters = merged
+            args.context = ClientCallContext(service_parameters=merged)
+        else:  # a copy: the caller's context object may be reused for other calls, or shared between tasks
+            args.context = args.context.model_copy(update={"service_parameters": merged})
 
 
-class _ClaimingQueue:
-    """Passes every event on; a change of task state the executor publishes becomes a hop claim."""
+class _ClaimingQueue(EventQueue):
+    """Passes every event on; a change of task state the executor publishes becomes a hop claim.
+
+    An ``EventQueue`` subclass forwarding everything else, as a2a-sdk's own ``PluginEventQueue`` does.
+    """
 
     def __init__(self, queue: Any) -> None:
         self._queue = queue
@@ -98,20 +111,23 @@ class _ClaimingQueue:
         return getattr(self._queue, name)
 
     async def enqueue_event(self, event: Any) -> None:
+        await self._queue.enqueue_event(event)  # claim only what was actually published
         try:
             self._claim(event)
         except Exception as exc:
             guard.report("a2a.claim", exc)
-        await self._queue.enqueue_event(event)
 
     def _claim(self, event: Any) -> None:
         status = getattr(event, "status", None)
-        if status is None or not hasattr(status, "state"):
-            return  # a Message or an artifact: no task state
-        claim = _CLAIMS.get(TaskState.Name(status.state))
+        if status is not None and hasattr(status, "state"):
+            claim = _CLAIMS.get(TaskState.Name(status.state))
+        elif type(event).__name__ == "Message" and self._last is None:
+            claim = "completed"  # a direct reply without a task: the agent answered, so it says it is done
+        else:
+            return  # an artifact, or a message inside a task
         if claim is not None and claim != self._last:
             self._last = claim
-            cs.claim(claim)
+            cs.claim(claim, ("hop", None))  # the hop being served, even if a step is open
 
 
 class InstrumentedExecutor(AgentExecutor):
@@ -175,14 +191,21 @@ def instrument() -> None:
         return original_create(self, card, chain)
 
     ClientFactory.create = create  # type: ignore[method-assign]
-    for module, cls_name in (("a2a.server.request_handlers.default_request_handler", "DefaultRequestHandler"),
+    patched = 0
+    for module, cls_name in (("a2a.server.request_handlers.default_request_handler", "LegacyRequestHandler"),
+                             ("a2a.server.request_handlers.default_request_handler", "DefaultRequestHandler"),
                              ("a2a.server.request_handlers.default_request_handler_v2",
                               "DefaultRequestHandlerV2")):  # fmt: skip
         try:
             cls = getattr(__import__(module, fromlist=[cls_name]), cls_name)
         except (ImportError, AttributeError):
             continue
-        _patch_handler(cls)
+        if not getattr(cls.__init__, "_chainsight", False):
+            _patch_handler(cls)
+            patched += 1
+    if not patched:
+        guard.warn_once("a2a-handlers", "chainsight: no a2a request handler found to instrument; wrap your "
+                        "executor with chainsight.adapters.a2a.wrap()")  # fmt: skip
     _installed = True
 
 
@@ -195,6 +218,7 @@ def _patch_handler(cls: type) -> None:
             declare(card)
         original_init(self, wrap(agent_executor), *args, **kwargs)
 
+    __init__._chainsight = True  # type: ignore[attr-defined]
     cls.__init__ = __init__  # type: ignore[method-assign]
 
 
