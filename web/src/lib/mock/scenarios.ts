@@ -307,3 +307,157 @@ const L1: ScenarioDef = {
 };
 
 export const SCENARIOS: ScenarioDef[] = [S1, S2, S3, S4, S5, S6, S7, ...FILLERS, L1];
+
+// Two compact fixtures contrast a financial side effect with a read-only lookup.
+export const billingRun: ScenarioDef = {
+  ...S4, key: "billing-refund-73", label: "Refund invoice 73",
+  entry: "refund_invoice", rootAgent: B, chain: [B], tools: ["payments-db"], hops: [],
+  steps: [{
+    ...S4.steps[1], agent: B, tool: "payments-db", operation: "payments.refund",
+    resource: "invoices/73", required: ["payments:refund"],
+    cred: { kind: "own", fp: fp("billing:service"), scopes: ["payments:refund"] },
+  }],
+  findings: [{
+    rule: "F5", code: "duplicate_effect", severity: "high", subject: { type: "step", step: 0 },
+    agents: [B], title: "Invoice 73 was refunded twice",
+    explanation: "The first refund committed before the caller timed out. The retry committed a second refund.",
+    fix: "Reuse the same idempotency key when retrying a refund.", evidence: ["s0.report.0", "s0.report.1"],
+  }],
+  summary: "The agent reported one refund, but payments-db recorded two changes to invoice 73.",
+};
+
+export const inventoryRun: ScenarioDef = {
+  key: "inventory-stock-18", label: "Check stock for item 18", entry: "check_stock",
+  principal: operator, startedAt: "2026-12-06T09:51:27.000Z", durationMs: 2210,
+  rootAgent: "inventory-agent", chain: ["inventory-agent"], tools: ["stock-db"],
+  rootClaim: "completed", settled: true, hops: [], findings: [],
+  steps: [{
+    ...getStep(18, 6, { kind: "own", fp: fp("inventory:service"), scopes: ["stock:read"] }),
+    agent: "inventory-agent", tool: "stock-db", operation: "stock.get", resource: "items/18", required: ["stock:read"],
+  }],
+  summary: "The inventory agent reported a stock lookup. The stock database confirmed the read; no stock was changed.",
+};
+
+// Single-call workflows with an explicit resource version before and after the operation.
+function recordedAction(base: ScenarioDef, label: string, time: string, operation: string, scope: string,
+  resource: string, before: number, after: number, summary: string): ScenarioDef {
+  const template = base.steps[0];
+  return {
+    ...base, key: operation + ":" + resource, label, entry: operation, startedAt: time, durationMs: 720,
+    steps: [{
+      ...template, at: 240, operation, resource, required: [scope],
+      cred: { ...template.cred, scopes: [scope], fp: fp(base.key + ":" + scope) },
+      attempts: [{ at: 240, result: "response" }],
+      invocations: [{ attempt: 1, at: 280, decision: "allowed", outcome: "succeeded",
+        effect: before === after ? "none" : "updated", vBefore: before, vAfter: after }],
+    }],
+    findings: [], summary,
+  };
+}
+
+// Exercise the same write operation on independent records under different conditions.
+function writeHistory(base: ScenarioDef, action: string, operation: string, scope: string, collection: string) {
+  function run(id: number, minute: number) {
+    const resource = collection + "/" + id;
+    return recordedAction(base, action + " " + id, "2026-12-06T10:" + minute + ":00Z",
+      operation, scope, resource, 1, 2, base.tools[0] + " confirmed one update to " + resource + ".");
+  }
+
+  const rejected = run(201, 15);
+  const denied = rejected.steps[0];
+  denied.claim = "failed";
+  denied.invocations = [{ attempt: 1, at: 280, decision: "denied", reason: "policy_denied",
+    outcome: "denied", effect: "none", vBefore: 1, vAfter: 1 }];
+  rejected.rootClaim = "failed";
+  rejected.summary = denied.tool + " denied the operation under its policy. The record was unchanged.";
+
+  const uncertain = run(202, 17);
+  const missing = uncertain.steps[0];
+  missing.claim = "indeterminate";
+  missing.claimReason = "timeout";
+  missing.attempts = [{ at: 240, result: "timeout" }];
+  missing.invocations = [];
+  uncertain.rootClaim = "indeterminate";
+  uncertain.summary = "The call timed out and no tool record arrived. The change cannot be verified.";
+  uncertain.findings = [{ rule: "F5", code: "outcome_unknown", severity: "medium", subject: { type: "step", step: 0 },
+    agents: [missing.agent], title: operation + " timed out", explanation: uncertain.summary,
+    fix: "Check the record before retrying.", evidence: ["s0.started", "s0.finished"] }];
+
+  const repeated = run(203, 19);
+  const retry = repeated.steps[0];
+  retry.attempts = [{ at: 240, result: "timeout" }, { at: 500, result: "response" }];
+  retry.invocations.push({ ...retry.invocations[0], attempt: 2, at: 530, vBefore: 2, vAfter: 3 });
+  repeated.summary = "A retry caused two changes to " + retry.resource + " instead of one.";
+  repeated.findings = [{ rule: "F5", code: "duplicate_effect", severity: "high", subject: { type: "step", step: 0 },
+    agents: [retry.agent], title: operation + " committed twice", explanation: repeated.summary,
+    fix: "Reuse an idempotency key on retries.", evidence: ["s0.report.0", "s0.report.1"] }];
+
+  const active = run(204, 29);
+  active.settled = false;
+  active.rootClaim = "running";
+  active.summary = "The tool confirmed the write; the agent has not yet reported the run complete.";
+
+  return [rejected, uncertain, repeated, active, run(205, 21), run(206, 23), run(207, 25)];
+}
+
+// A coordinator exchanges the user's broader grant for a credential scoped to
+// this worker and task. A read never inherits the project's write privileges.
+function delegateProjectRuns(runs: ScenarioDef[], coordinator: string, readScope: string, workflowScopes: string[]): ScenarioDef[] {
+  return runs.map((run) => {
+    const worker = run.rootAgent;
+    const requested = [...new Set([readScope, ...run.steps.flatMap((step) => step.required)])];
+    const held = [...new Set(["openid", ...workflowScopes, ...requested])];
+    const cred: CredDef = {
+      kind: "exchanged", fp: fp(run.key + ":worker"), scopes: requested,
+      aud: [worker, ...run.tools], act: [coordinator],
+    };
+    return {
+      ...run, rootAgent: coordinator, chain: [coordinator, worker],
+      hops: [{
+        from: coordinator, to: worker, at: 100, held, requested, cred,
+        exchange: { requested, granted: requested, subjectFp: fp(run.key + ":user") },
+        claim: run.rootClaim,
+      }],
+      steps: run.steps.map((step) => ({ ...step, cred })),
+    };
+  });
+}
+
+export const billingHistory = delegateProjectRuns([
+  ...writeHistory(billingRun, "Refund invoice", "payments.refund", "payments:refund", "invoices"),
+  billingRun,
+  recordedAction(billingRun, "Reconcile invoice 81", "2026-12-05T08:10:00Z", "payments.reconcile", "payments:write",
+    "invoices/81", 2, 3, "The billing agent reconciled invoice 81. The ledger recorded one change, from version 2 to 3."),
+  recordedAction(billingRun, "Look up payout 26", "2026-12-06T08:20:00Z", "payments.lookup", "payments:read",
+    "payouts/26", 4, 4, "The payments ledger confirmed the payout lookup. Its record remained at version 4."),
+  recordedAction(billingRun, "Refund invoice 89", "2026-12-06T10:12:00Z", "payments.refund", "payments:refund",
+    "invoices/89", 1, 2, "Unlike invoice 73, this refund committed once. The ledger recorded a single version change."),
+], "finance-coordinator", "payments:read", ["payments:read", "payments:write", "payments:refund", "invoices:read"]);
+
+export const inventoryHistory = delegateProjectRuns([
+  ...writeHistory(inventoryRun, "Reserve item", "stock.reserve", "stock:reserve", "items"),
+  inventoryRun,
+  recordedAction(inventoryRun, "Receive shipment 52", "2026-12-05T07:30:00Z", "stock.receive", "stock:write",
+    "shipments/52", 1, 2, "The inventory agent registered the delivery. The stock database recorded one receipt."),
+  recordedAction(inventoryRun, "Reserve item 24", "2026-12-06T08:14:00Z", "stock.reserve", "stock:reserve",
+    "items/24", 7, 8, "The agent reserved stock for item 24. The stock database confirmed one update from version 7 to 8."),
+  recordedAction(inventoryRun, "Check stock for item 24", "2026-12-06T10:08:00Z", "stock.get", "stock:read",
+    "items/24", 8, 8, "A follow-up lookup found item 24 at version 8 after the reservation. The read made no further change."),
+], "warehouse-coordinator", "stock:read", ["stock:read", "stock:write", "stock:reserve", "shipments:read"]);
+
+const sandboxAgent = "sandbox-agent";
+const sandboxTool = "fixture-store";
+const sandboxBase: ScenarioDef = {
+  ...inventoryRun, key: "sandbox-trial", rootAgent: sandboxAgent, chain: [sandboxAgent], tools: [sandboxTool],
+  steps: [{ ...inventoryRun.steps[0], agent: sandboxAgent, tool: sandboxTool }],
+};
+
+export const sandboxHistory = delegateProjectRuns([
+  ...writeHistory(sandboxBase, "Update test fixture", "fixture.update", "fixtures:write", "fixtures"),
+  recordedAction(sandboxBase, "Read sample configuration", "2026-12-06T08:00:00Z", "fixture.read", "fixtures:read",
+    "fixtures/config", 1, 1, "The fixture store returned version 1 of the sample configuration without changing it."),
+  recordedAction(sandboxBase, "Apply test configuration", "2026-12-06T08:05:00Z", "fixture.update", "fixtures:write",
+    "fixtures/config", 1, 2, "The sandbox agent applied the test configuration. The fixture store recorded one update, from version 1 to 2."),
+  recordedAction(sandboxBase, "Verify saved configuration", "2026-12-06T08:06:00Z", "fixture.verify", "fixtures:read",
+    "fixtures/config", 2, 2, "A separate read confirmed version 2 of the configuration. No further change was recorded."),
+], "test-coordinator", "fixtures:read", ["fixtures:read", "fixtures:write", "tests:execute", "results:read"]);

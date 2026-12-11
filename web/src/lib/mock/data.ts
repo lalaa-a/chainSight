@@ -19,12 +19,12 @@ import type {
   StepDetail,
 } from "@/lib/api/types";
 import { buildRun, RULESET_VERSION, type BuiltRun } from "./build";
-import { A, B, C, SCENARIOS, T } from "./scenarios";
+import { A, B, C, SCENARIOS, T, billingHistory, inventoryHistory, sandboxHistory } from "./scenarios";
 
 export const DEMO_PROJECT = "acme-support";
 
 const BUILT: BuiltRun[] = SCENARIOS.map(buildRun);
-const BY_TRACE = new Map(BUILT.map((b) => [b.detail.run.trace_id, b]));
+
 
 const summaryOf = (b: BuiltRun): RunSummary => {
   const { ruleset_version: _r, telemetry_gaps: _g, ...summary } = b.detail.run;
@@ -50,16 +50,8 @@ function statusCounts(runs: RunSummary[]): Record<RunStatus, number> {
   return counts;
 }
 
-const findingCodesOf = (traceId: string): FindingCode[] =>
-  BY_TRACE.get(traceId)?.detail.findings.map((f) => f.code) ?? [];
 
-const PROJECT: ProjectSummary = {
-  slug: DEMO_PROJECT,
-  name: "Acme Support (demo)",
-  created_at: "2026-11-28T11:58:00.000Z",
-  runs_7d: ALL_RUNS.length,
-  status_counts: statusCounts(ALL_RUNS),
-};
+const createdAt = "2026-11-28T11:58:00.000Z";
 
 const KEYS: ApiKey[] = [
   {
@@ -94,7 +86,7 @@ function agentFindings(agent: string): AgentPermissions["findings"] {
 }
 
 const lastSeen = (agent: string) =>
-  ALL_RUNS.filter((r) => r.chain.includes(agent)).map((r) => r.started_at).sort().at(-1) ?? PROJECT.created_at;
+  ALL_RUNS.filter((r) => r.chain.includes(agent)).map((r) => r.started_at).sort().at(-1) ?? createdAt;
 
 function permissions(window: "7d" | "30d"): PermissionsReport {
   const runs = window === "7d" ? 12 : 41;
@@ -137,45 +129,101 @@ function permissions(window: "7d" | "30d"): PermissionsReport {
   };
 }
 
+// Each project owns its traces. Never resolve a trace from another project's index.
+const demoProjects = [
+  { slug: DEMO_PROJECT, name: "Acme Support (demo)", runs: BUILT },
+  { slug: "billing-operations", name: "Billing Operations", runs: billingHistory.map(buildRun) },
+  { slug: "inventory-sync", name: "Inventory Sync", runs: inventoryHistory.map(buildRun) },
+  { slug: "new-sandbox", name: "New Sandbox", runs: sandboxHistory.map(buildRun) },
+].map(({ slug, name, runs }) => ({
+  summary: { slug, name, created_at: createdAt, runs_7d: runs.length, status_counts: statusCounts(runs.map(summaryOf)) },
+  runs,
+}));
+
+const projectData = (slug: string) => demoProjects.find((p) => p.summary.slug === slug);
+const projectTrace = (slug: string, id: string) => projectData(slug)?.runs.find((r) => r.detail.run.trace_id === id);
+
 /** Fixture implementation of the data-access functions in lib/api/client.ts. */
 export const mockApi = {
   async listProjects(): Promise<ProjectSummary[]> {
-    return [PROJECT];
+    return demoProjects.map((p) => p.summary);
   },
   async getProject(project: string): Promise<ProjectSummary | null> {
-    return project === DEMO_PROJECT ? PROJECT : null;
+    return projectData(project)?.summary ?? null;
   },
   async listRuns(project: string, query: RunsQuery = {}): Promise<RunsPage> {
-    if (project !== DEMO_PROJECT) return { items: [], counts: statusCounts([]), next_cursor: null };
+    const runs = projectData(project)?.runs ?? [];
     const q = query.q?.trim().toLowerCase();
-    const items = ALL_RUNS.filter(
+    const matching = runs.map(summaryOf).filter(
       (r) =>
-        (!query.status || r.status === query.status) &&
-        (!query.finding || findingCodesOf(r.trace_id).includes(query.finding)) &&
+        (!query.finding || projectTrace(project, r.trace_id)?.detail.findings.some((f) => f.code === query.finding)) &&
         (!query.agent || r.chain.includes(query.agent)) &&
         (!q || r.trace_id.startsWith(q) || (r.label ?? "").toLowerCase().includes(q)),
-    ).sort(query.sort === "newest" ? (a, b) => b.started_at.localeCompare(a.started_at) : attentionOrder);
+    );
+    const items = matching.filter((r) => !query.status || r.status === query.status).sort(query.sort === "newest" ? (a, b) => b.started_at.localeCompare(a.started_at) : attentionOrder);
     // counts ignore the status filter so the filter tabs keep their totals
-    return { items: items.slice(0, query.limit ?? 50), counts: statusCounts(ALL_RUNS), next_cursor: null };
+    return { items: items.slice(0, query.limit ?? 50), counts: statusCounts(matching), next_cursor: null };
   },
   async getRun(project: string, traceId: string): Promise<RunDetail | null> {
-    return project === DEMO_PROJECT ? (BY_TRACE.get(traceId)?.detail ?? null) : null;
+    return projectTrace(project, traceId)?.detail ?? null;
   },
   async getHop(project: string, traceId: string, hopId: string): Promise<HopDetail | null> {
-    if (project !== DEMO_PROJECT) return null;
-    return BY_TRACE.get(traceId)?.hops.find((h) => h.hop_id === hopId) ?? null;
+    return projectTrace(project, traceId)?.hops.find((h) => h.hop_id === hopId) ?? null;
   },
   async getStep(project: string, traceId: string, stepId: string): Promise<StepDetail | null> {
-    if (project !== DEMO_PROJECT) return null;
-    return BY_TRACE.get(traceId)?.steps.find((s) => s.step_id === stepId) ?? null;
+    return projectTrace(project, traceId)?.steps.find((s) => s.step_id === stepId) ?? null;
   },
   async getPermissions(project: string, window: "7d" | "30d" = "7d"): Promise<PermissionsReport | null> {
-    return project === DEMO_PROJECT ? permissions(window) : null;
+    const data = projectData(project);
+    if (!data) return null;
+    const report = permissions(window);
+    if (project === DEMO_PROJECT) return report;
+    const steps = data.runs.flatMap((run) => run.steps);
+    const agents: AgentPermissions[] = [...new Set(steps.map((s) => s.agent))].map((agent) => {
+      const calls = steps.filter((s) => s.agent === agent);
+      const granted = [...new Set(calls.flatMap((s) => s.agent_attempts.flatMap((a) => a.credential.scopes)))];
+      const used = [...new Set(calls.filter((s) => s.invocations.some((i) => i.decision.result === "allowed"))
+        .flatMap((s) => s.required_scopes))];
+      return {
+        agent, granted, used, requested_only: [], unused: granted.filter((scope) => !used.includes(scope)), suggested: used, sensitive_unused: [],
+        credential_kinds: { exchanged: calls.reduce((n, s) => n + s.attempts, 0) },
+        runs_observed: data.runs.filter((r) => r.detail.run.chain.includes(agent)).length,
+        confidence: "low", last_seen: calls.map((s) => s.started_at).sort().at(-1)!, findings: [],
+      };
+    });
+    return { ...report, scopes: [...new Set(agents.flatMap((a) => a.granted))], agents };
   },
   async getSetup(project: string): Promise<SetupStatus | null> {
-    if (project !== DEMO_PROJECT) return null;
+    const data = projectData(project);
+    if (!data) return null;
+    if (project !== DEMO_PROJECT) {
+      const steps = data.runs.flatMap((r) => r.steps);
+      const agents = [...new Set(data.runs.flatMap((r) => r.detail.run.chain))];
+      const tools = [...new Set(steps.map((s) => s.tool))];
+      return {
+        project: data.summary, keys: await mockApi.listKeys(project), ingest_url: "http://localhost:8000/v1",
+        first_event_at: data.runs.map((r) => r.detail.run.started_at).sort()[0] ?? null,
+        agents_seen: agents.map((name) => {
+          const calls = steps.filter((s) => s.agent === name);
+          const today = calls.filter((s) => s.started_at > "2026-12-05T10:30:00.000Z");
+          const handoffs = data.runs.flatMap((r) => r.hops).flatMap((hop) => {
+            if (hop.from_agent === name) return [hop.sent_at];
+            return hop.to_agent === name && hop.received_at ? [hop.received_at] : [];
+          });
+          return { name, last_seen: [...handoffs, ...calls.map((s) => s.started_at)].sort().at(-1)!,
+            events_24h: today.reduce((n, s) => n + 2 + s.attempts * 2, 0)
+              + handoffs.filter((t) => t > "2026-12-05T10:30:00.000Z").length };
+        }),
+        tools_seen: tools.map((name) => {
+          const calls = steps.filter((s) => s.tool === name);
+          return { name, last_seen: calls.flatMap((s) => s.invocations.map((i) => i.received_at)).sort().at(-1)!,
+            operations: [...new Set(calls.map((s) => s.operation))] };
+        }),
+        context_missing_calls: 0, unlinked_tool_reports: 0,
+      };
+    }
     return {
-      project: PROJECT,
+      project: data.summary,
       keys: KEYS,
       ingest_url: "http://localhost:8000/v1",
       first_event_at: "2026-12-06T09:05:12.000Z",
@@ -190,10 +238,17 @@ export const mockApi = {
     };
   },
   async listKeys(project: string): Promise<ApiKey[]> {
-    return project === DEMO_PROJECT ? KEYS : [];
+    if (project === DEMO_PROJECT) return KEYS;
+    const step = projectData(project)?.runs.flatMap((r) => r.steps).sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
+    if (!step) return [];
+    return KEYS.slice(0, 2).map((key) => ({
+      ...key, key_id: project + "-" + key.key_id, prefix: "csk_" + key.role + "_" + project.slice(0, 8),
+      label: key.role === "tool" ? step.tool : step.agent, bound_name: key.role === "tool" ? step.tool : null,
+      last_used_at: step.started_at,
+    }));
   },
   async getSettings(project: string): Promise<ProjectSettings | null> {
-    return project === DEMO_PROJECT ? SETTINGS : null;
+    return projectData(project) ? SETTINGS : null;
   },
   traceIds(): string[] {
     return ALL_RUNS.map((r) => r.trace_id);

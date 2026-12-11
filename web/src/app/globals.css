@@ -130,6 +130,11 @@ body {
   top: 12px;
 }
 
+/* Confirmation dialogs sit centred over the page. */
+dialog.confirm::backdrop {
+  background: rgb(12 17 29 / 0.38);
+}
+
 /* Drawers are native modal dialogs pinned to the right edge. */
 dialog.drawer {
   margin: 0 0 0 auto;

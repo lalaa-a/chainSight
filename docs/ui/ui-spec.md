@@ -266,7 +266,7 @@ The legend under the map names every mark; the "earlier agent called the tool it
 |---|---|
 | Click/Enter on a hop band | Opens HopDrawer; pushes `?hop=` |
 | Click/Enter on a tool record or a steps row | Opens VerificationDrawer; pushes `?step=` |
-| "Show the hop" / "Show the step" on a finding | Opens the matching drawer (finding `subject.type` `hop` or `step`; `agent` and `run` subjects have no link) |
+| "Show the hop" / "Show the step" on a finding | Opens the hop drawer for a hop subject, or for a step subject's enclosing hop; falls back to the step drawer only when the step has no hop. `agent` and `run` subjects have no link |
 | Esc, the close button, a click on the backdrop | Closes the drawer. If this page opened it, the close goes back one history entry, so Back and Esc agree; a drawer opened from a deep link replaces the URL without `?hop`/`?step`. Focus returns to the element that opened it |
 | Back / Forward | Open and close drawers, as the URL says |
 | Evidence ids on a finding | A native `<details>` disclosure |
@@ -574,7 +574,7 @@ As built in `web/src/components` (paths relative to it). Types are from `web/src
 | RunsView (client) | `runs/runs-view.tsx` | `query: RunsQuery; counts; shown; children` | Tabs, search, selects; writes the URL, the server re-renders the table |
 | RunHeader, SummaryBanner | `run/run-header.tsx` | `project; detail: RunDetail; hops; steps` (banner: `detail`) | Facts, root claim, Copy link, Export |
 | ExportButton (client) | `run/export-button.tsx` | run, hops, steps | Builds the `EvidenceBundle`, hashes it, downloads it |
-| FindingCard, FindingList | `run/findings.tsx` | `finding: Finding; compact?` | Severity, rule, title, explanation, suggested fix, "Show the hop/step", evidence ids in `<details>` |
+| FindingCard, FindingList | `run/findings.tsx` | `finding: Finding; compact?; hopByStep?` | Severity, rule, title, explanation, suggested fix, "Show the hop" (step findings use their enclosing hop) or "Show the step" when the step has no hop, evidence ids in `<details>` |
 | Drawer (client) | `run/drawer.tsx` | `open; contentKey; width; onClose; children` | Native modal `<dialog>`; refocuses the title when `contentKey` changes |
 | RunDrawers (client) | `run/run-drawers.tsx` | the run's hops, steps, findings | Reads `?hop` / `?step`, renders HopPanel or VerificationPanel in the Drawer |
 | DrawerLink (client) | `run/drawer-link.tsx` | `kind: "hop" \| "step"; id; label?` | `<a href="?hop=…">` that pushes history; works inside SVG |

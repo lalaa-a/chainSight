@@ -35,7 +35,7 @@ async function Runs({ params, searchParams }: Pick<PageProps<"/p/[project]/runs"
   if (!page) notFound();
 
   const total = Object.values(page.counts).reduce((a, b) => a + b, 0);
-  if (total === 0) {
+  if (total === 0 && !query.q && !query.finding && !query.status) {
     return (
       <EmptyState
         title="No runs yet"
