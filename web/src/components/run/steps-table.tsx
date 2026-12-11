@@ -64,7 +64,8 @@ export function StepsTable({
               </td>
               <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[12.5px] text-ink-2">{recordText(s)}</td>
               <td className="px-3 py-2.5">
-                <VerdictBadge verdict={s.verdict} pending={running && s.outcome === "unknown"} provisional={provisional} gap={gap} />
+                {/* Unsettled, so never final (domain-model §4): pending without a tool record, provisional with one. */}
+                <VerdictBadge verdict={s.verdict} pending={running && s.outcome === "unknown"} provisional={provisional || running} gap={gap} />
               </td>
               <td className="px-3 py-2.5 text-right text-[13px] text-ink-2">
                 {s.attempts}

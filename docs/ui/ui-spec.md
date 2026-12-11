@@ -254,7 +254,7 @@ The legend under the map names every mark; the "earlier agent called the tool it
 | Empty | A run with no steps (S6): steps section shows "No tool calls were recorded for this run" (this is itself the evidence) |
 | No results | n/a |
 | Error / 404 | Shared; 404 reads "No run with this trace id in <project>" |
-| Running / live | Status "Running" with pulsing sky dot; "still running" next to Took; findings section reads "Findings appear when the run settles."; verdicts display as "Pending". Round 3: the page polls every 3-5 s while the tab is visible, stops when `settled = true`, and announces the change via `aria-live="polite"` ("Run settled: Failed"). The prototype does not poll: fixtures never change, so a running run stays as rendered until reload |
+| Running / live | Status "Running" with pulsing sky dot; "still running" next to Took; findings section reads "Findings appear when the run settles."; verdicts without a tool record display as "Pending", and those with one carry "provisional" (domain-model §4: no verdict is final before settlement). Round 3: the page polls every 3-5 s while the tab is visible, stops when `settled = true`, and announces the change via `aria-live="polite"` ("Run settled: Failed"). The prototype does not poll: fixtures never change, so a running run stays as rendered until reload |
 | Provisional (`settled = false`, `status != running`) | Banner prefix "Provisional:" and a "Provisional" tag on the status badge and on each VerdictBadge; text "Verdicts may change until the run settles" |
 | Telemetry gap | If `run.telemetry_gaps` is non-empty, an info banner "Some events were dropped by `<emitter>` (n). Unverified results may be a telemetry gap, not the agent's fault." and `unverified` verdicts append "possible telemetry gap" (domain-model invariant 9) |
 | Orphan (`run.orphan`) | Banner note "This run started without upstream context, so the user and any earlier hops are unknown." |
@@ -407,7 +407,7 @@ S4 timeline: attempt 1 `timeout` <-> invocation committed v5 -> v6; attempt 2 `r
 | Loading | Live API only: header + three column skeletons (the prototype preloads every step) |
 | Empty | No invocations: Evidence and Tool columns show "No tool record" (S5, S6); verdict `unverified` or `indeterminate` |
 | Error / 404 | As the hop drawer |
-| Running | Verdict "Pending"; claim "running" |
+| Running | Verdict "Pending" without a tool record, "provisional" with one; claim "running" |
 | Provisional | Verdict badge carries "Provisional" |
 | Telemetry gap | `unverified` with gaps: "No tool record (possible telemetry gap)" |
 | Orphan | n/a |
