@@ -29,6 +29,7 @@ Suggested scopes: `web`, `server`, `sdk`, `demo`, `deploy`, `adr`, `api`, `plan`
 
 ## Pull request checklist
 
+- [ ] API change: `uv run python -m chainsight_server.contract` (in `server/`) and `npm run gen:api` (in `web/`) rerun and both outputs committed
 - [ ] Tests added or updated; relevant tests and `npm run build` / `npm run lint` / `npm run test:e2e` pass
 - [ ] Docs updated (including the status line and links)
 - [ ] ADR added or superseded if the architecture changed
@@ -72,6 +73,7 @@ npm run dev     # http://localhost:3000, runs on typed fixtures of S1-S7
 npm run build   # production build
 npm run lint    # eslint
 npm run test:e2e  # Playwright, mock mode, on its own production build at :3100 (first time: npx playwright install chromium)
+npm run gen:api   # after a server API change: regenerate src/lib/api/generated.ts from docs/api/openapi.json
 ```
 
 Note: `web/AGENTS.md` says this Next.js version (16.x) has breaking changes; read `web/node_modules/next/dist/docs/` before changing framework-level code.

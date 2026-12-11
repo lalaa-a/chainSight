@@ -1,4 +1,4 @@
-# Required checks (docs/plan/testing-strategy.md §8). Stages not built yet (contract drift, SDK,
+# Required checks (docs/plan/testing-strategy.md §8). Stages not built yet (SDK contract tests,
 # scenario replay through real SDKs, live-mode e2e) are added as their code lands.
 name: ci
 
@@ -67,6 +67,9 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      # ADR-0011 drift check: types generated from docs/api/openapi.json (itself checked by the server's
+      # test_contract) must be committed; contract.check.ts then makes tsc compare them with types.ts.
+      - run: npm run gen:api && git diff --exit-code -- src/lib/api/generated.ts
       # Route types (PageProps, LayoutProps) are generated, not committed.
       - run: npx next typegen
       - run: npx tsc --noEmit
