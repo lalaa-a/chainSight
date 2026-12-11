@@ -11,10 +11,19 @@ from typing import Any, Literal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from .models import FindingCounts, FlaggedHop, Principal, RunListItem, RunsPage, RunSummary, StepCounts, TopFinding
+from .models import (
+    FindingCounts,
+    FlaggedHop,
+    Principal,
+    RunListItem,
+    RunsPage,
+    RunSummary,
+    StatusCounts,
+    StepCounts,
+    TopFinding,
+)
 from .order import causal_order
 
-STATUSES = ("running", "failed", "unverified", "flagged", "verified")
 Sort = Literal["attention", "newest"]
 _HEX = re.compile(r"^[0-9a-f]{4,32}$")
 
@@ -96,10 +105,10 @@ async def list_runs(
     limit: int = 50,
 ) -> RunsPage:
     where, params = _filters(project_id, finding, agent, q)
-    counts = dict.fromkeys(STATUSES, 0)
+    counts = StatusCounts.zero()
     for r in await conn.execute(text(f"SELECT r.status, count(*) AS n FROM runs r WHERE {where} GROUP BY r.status"),
                                 params):  # fmt: skip
-        counts[r.status] = r.n
+        setattr(counts, r.status, r.n)
     page_where = [where]
     if status:
         page_where.append("r.status = :status")

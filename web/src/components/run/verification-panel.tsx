@@ -47,7 +47,7 @@ export function VerificationPanel({
         </DrawerTitle>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rule bg-paper-2 px-4 py-3">
           <p className="text-[15px] font-semibold text-ink">{step.explanation}</p>
-          <VerdictBadge verdict={step.verdict} pending={running && step.outcome === "unknown"} provisional={provisional} gap={gap} />
+          <VerdictBadge verdict={step.verdict} pending={running && step.outcome === "unknown"} provisional={provisional || running} gap={gap} />
         </div>
       </div>
 

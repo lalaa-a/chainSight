@@ -153,8 +153,10 @@ export const mockApi = {
   async getProject(project: string): Promise<ProjectSummary | null> {
     return projectData(project)?.summary ?? null;
   },
-  async listRuns(project: string, query: RunsQuery = {}): Promise<RunsPage> {
-    const runs = projectData(project)?.runs ?? [];
+  async listRuns(project: string, query: RunsQuery = {}): Promise<RunsPage | null> {
+    const data = projectData(project);
+    if (!data) return null;
+    const runs = data.runs;
     const q = query.q?.trim().toLowerCase();
     const matching = runs.map((run) => ({
       ...summaryOf(run),

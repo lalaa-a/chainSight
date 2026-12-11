@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import type { RunFinding, RunListItem, RunSummary, Severity } from "@/lib/api/types";
+import type { TopFinding, RunListItem, RunSummary, Severity } from "@/lib/api/types";
 import { FINDING_TYPES, isFindingCode, type FindingCode } from "@/lib/findings";
 import { day, duration, shortId, time } from "@/lib/format";
 import { cx } from "@/lib/cx";
@@ -27,13 +27,8 @@ const STATUS_RANK: Record<RunSummary["status"], number> = {
 
 const FINDING_RANK: Record<Severity, number> = { high: 4, medium: 3, low: 2 };
 
-function severityOf(finding: RunFinding) {
-  return finding.severity ?? (isFindingCode(finding.code) ? FINDING_TYPES[finding.code].severity : undefined);
-}
-
-function findingRank(finding: RunFinding) {
-  const severity = severityOf(finding);
-  return severity ? FINDING_RANK[severity] : 1;
+function findingRank(finding: TopFinding) {
+  return FINDING_RANK[finding.severity];
 }
 
 function findingsFor(run: RunListItem) {
@@ -205,7 +200,7 @@ function FindingsCell({ run, finding, href }: { run: RunListItem; finding?: Find
   const primary = finding ? ranked.find(({ code }) => code === finding) : ranked[0];
   if (!primary) return <span className="text-ink-3" aria-label="No findings">–</span>;
 
-  const severity = severityOf(primary);
+  const severity = primary.severity;
   const others = ranked.filter((item) => item !== primary);
   const tooltip = others.map((item) => `${findingLabel(item.code)}: ${item.title}`).join("\n");
   const toolNames = new Set([...run.tools, run.entry_operation]);
@@ -215,7 +210,7 @@ function FindingsCell({ run, finding, href }: { run: RunListItem; finding?: Find
   return (
     <Link href={href} tabIndex={-1} className="relative flex min-w-0 items-center gap-2 text-[13px]">
       <span className="flex w-[72px] shrink-0 [&>span]:w-full">
-        {severity && <SeverityBadge severity={severity} />}
+        <SeverityBadge severity={severity} />
       </span>
       <span
         className={cx(

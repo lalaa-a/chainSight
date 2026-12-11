@@ -1,12 +1,11 @@
 /**
  * ChainSight query API — read models used by the dashboard.
  *
- * Canonical source for the response shapes of `/api/v1/...`
- * (docs/api/query-api.md is written from this file). Vocabulary and enums
+ * The response shapes of `/api/v1/...` that the screens use. The server's
+ * OpenAPI document is the source (ADR-0011): `npm run gen:api` writes
+ * generated.ts from it, and contract.check.ts fails the type check unless
+ * each shared type here equals its generated twin. Vocabulary and enums
  * follow docs/architecture/domain-model.md. Wire format is snake_case.
- *
- * In Round 3 this file is replaced by types generated from the FastAPI
- * OpenAPI schema (ADR-0011); until then the backend must match it.
  */
 
 import type { FindingCode } from "../findings";
@@ -83,7 +82,7 @@ export interface RunSummary {
   root_claim: ClaimStatus | null;
   steps: StepCounts;
   findings: FindingCounts;
-  top_finding: { code: FindingCode; severity: Severity; title: string } | null;
+  top_finding: TopFinding | null;
   /** The hop the runs-list mini chain marks: lost authority, forwarding, or a broken chain. */
   flagged_hop: {
     from_agent: string;
@@ -97,14 +96,14 @@ export interface RunSummary {
   orphan: boolean; // started without upstream context
 }
 
-export interface RunFinding {
-  code: string;
-  severity?: Severity | null;
+export interface TopFinding {
+  code: FindingCode;
+  severity: Severity;
   title: string;
 }
 
 export interface RunListItem extends RunSummary {
-  finding_items: RunFinding[];
+  finding_items: TopFinding[];
 }
 
 export interface RunsPage {
@@ -332,6 +331,7 @@ export interface EvidenceBundle {
 export interface Me {
   user_id: string;
   email: string;
+  display_name: string;
   memberships: { project: string; role: "owner" | "member" }[];
 }
 

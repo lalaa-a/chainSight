@@ -167,7 +167,7 @@ export function AuthorityMap({ model: m, running }: { model: AuthorityMapModel; 
           ))}
 
           {m.cells.map((c) => (
-            <ToolCell key={c.key} cell={c} />
+            <ToolCell key={c.key} cell={c} running={running} />
           ))}
 
           {/* Hops last, so the whole band between two agents is one target. */}
@@ -228,7 +228,8 @@ function ColumnHead({ column: c, running }: { column: MapColumn; running: boolea
   }
   const label = c.claim ? CLAIM_LABEL[c.claim] : "no claim";
   const pending = running && c.claim === "running";
-  const verdict = pending ? null : c.verdict;
+  // No verdict reads as final before the run settles (domain-model §4); the steps table carries the provisional one.
+  const verdict = running ? null : c.verdict;
   const w = 22 + label.length * 6.6;
   const kinds = c.credentialKinds;
   const risky = kinds.some((k) => k === "forwarded" || k === "shared");
@@ -268,7 +269,7 @@ function ColumnHead({ column: c, running }: { column: MapColumn; running: boolea
   );
 }
 
-function ToolCell({ cell: c }: { cell: MapCell }) {
+function ToolCell({ cell: c, running }: { cell: MapCell; running: boolean }) {
   const parts = [OUTCOME_LABEL[c.outcome]];
   if (c.duplicate) parts.push("ran twice");
   if (!c.adjacent) parts.push(`by ${c.caller}`);
@@ -279,7 +280,8 @@ function ToolCell({ cell: c }: { cell: MapCell }) {
       kind="step"
       id={c.stepId}
       className="group outline-none"
-      label={`${c.operation} on ${c.resource ?? "no resource"} by ${c.caller}: tool ${OUTCOME_LABEL[c.outcome]}, verdict ${VERDICT_LABEL[c.verdict].toLowerCase()}.${others} View step details.`}
+      // Starts with the visible words (WCAG 2.5.3 label in name), then what the eye gets from position and colour.
+      label={`${c.operation}${c.more > 0 ? ` +${c.more} more` : ""}, ${parts.join(", ")}. On ${c.resource ?? "no resource"}${c.adjacent ? ` by ${c.caller}` : ""}, verdict ${VERDICT_LABEL[c.verdict].toLowerCase()}${running ? ", provisional while the run is running" : ""}.${others} Open the verification.`}
     >
       <rect
         x={c.x + 8}
@@ -294,6 +296,8 @@ function ToolCell({ cell: c }: { cell: MapCell }) {
       <text x={c.x + TOOL_TEXT_DX} y={c.y - 6} dominantBaseline="central" className="fill-ink font-mono text-[12px] group-hover:underline">
         {c.operation}
         {c.more > 0 ? ` +${c.more} more` : ""}
+        {/* Not drawn; keeps the two lines apart as words in the link's text (label in name). */}
+        {" "}
       </text>
       <text x={c.x + TOOL_TEXT_DX} y={c.y + 9} dominantBaseline="central" className={cx("text-[11.5px] font-bold", OUTCOME_TEXT[c.outcome])}>
         {parts.join(", ")}
@@ -336,10 +340,10 @@ function HopBand({ hop: h, top, bottom }: { hop: MapHop; top: number; bottom: nu
     ? "chain broken"
     : [h.removed.length && `${h.removed.length} removed`, h.added.length && `${h.added.length} added`].filter(Boolean).join(", ") ||
       "no change";
+  // Read after the visible words (WCAG 2.5.3 label in name), which already say the kind and the counts.
   const label = [
-    `Hop from ${h.from} to ${h.to}`,
-    `${h.kind} credential`,
-    h.removed.length ? `removed ${h.removed.join(", ")}` : "nothing removed",
+    `Hop from ${h.from} to ${h.to}, ${h.kind} credential`,
+    h.removed.length ? `removed ${h.removed.join(", ")}` : "",
     h.added.length ? `added ${h.added.join(", ")}` : "",
     h.neededRemoved.length ? `${h.neededRemoved.join(", ")} was still needed downstream` : "",
     h.broken ? "the chain is broken here" : "",
@@ -347,7 +351,7 @@ function HopBand({ hop: h, top, bottom }: { hop: MapHop; top: number; bottom: nu
     .filter(Boolean)
     .join("; ");
   return (
-    <DrawerLink kind="hop" id={h.hopId} className="group outline-none" label={`${label}. View hop details.`}>
+    <DrawerLink kind="hop" id={h.hopId} className="group outline-none" label={`${h.kind}, ${diff}. ${label}. Open the hop.`}>
       <rect
         x={h.x1}
         y={top}
@@ -380,6 +384,7 @@ function HopBand({ hop: h, top, bottom }: { hop: MapHop; top: number; bottom: nu
         )}
       >
         {h.kind}
+        {" "}
       </text>
       <text x={cx0} y={bottom + 53} textAnchor="middle" dominantBaseline="central" className="fill-ink-2 text-[11px]">
         {diff}
