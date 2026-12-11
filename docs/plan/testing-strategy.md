@@ -135,7 +135,7 @@ No results are asserted in this repository until sessions are run.
 | 6 UI | Playwright on fixtures; live-mode job once WS3-08 lands | yes |
 | 7 Nightly | Latency benchmark (report only), permissions aggregation job, dependency check | no |
 
-Stages that need `server/` or `sdk/python/` activate as those folders appear (Phase 2); until then CI runs the `web/` stages and docs link check (Proposed). Merge requires all required checks green and one approval ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
+Stages that need `server/` or `sdk/python/` activate as those folders appear (Phase 2). Built so far in `.github/workflows/ci.yml`: stage 1 (ruff, eslint, tsc), stage 2 (all server pytest on Python 3.12 with a Postgres 16 service), the server half of stage 5 (S1-S7 oracle: rules on fixtures, and S2-S7 as event streams through ingest and the worker), stage 4 `next build`, and stage 6 on fixtures. Not yet: contract drift, Docker image builds, SDK replay, privacy canary, chaos, live-mode UI. Merge requires all required checks green and one approval ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
 ## 9. UI tests
 
