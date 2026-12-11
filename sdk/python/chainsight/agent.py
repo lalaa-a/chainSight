@@ -153,6 +153,17 @@ def shutdown() -> None:
         client.exporter.shutdown()
 
 
+@guard.fail_open()
+def instrument_a2a() -> None:
+    """Record every A2A call: needs ``chainsight[a2a]`` (sdk-design §3.3). Call once, after ``init``."""
+    client = _get()
+    if client is None:
+        return  # disabled or not configured: install nothing
+    from .adapters import a2a
+
+    a2a.instrument()
+
+
 # --- credentials ---------------------------------------------------------------------------
 
 
