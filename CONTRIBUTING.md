@@ -29,7 +29,8 @@ Suggested scopes: `web`, `server`, `sdk`, `demo`, `deploy`, `adr`, `api`, `plan`
 
 ## Pull request checklist
 
-- [ ] Tests added or updated; relevant tests and `npm run build` / `npm run lint` pass
+- [ ] API change: `uv run python -m chainsight_server.contract` (in `server/`) and `npm run gen:api` (in `web/`) rerun and both outputs committed
+- [ ] Tests added or updated; relevant tests and `npm run build` / `npm run lint` / `npm run test:e2e` pass
 - [ ] Docs updated (including the status line and links)
 - [ ] ADR added or superseded if the architecture changed
 - [ ] Contract changes (ingest, query, `web/src/lib/api/types.ts`) reviewed by the owning workstream
@@ -71,13 +72,15 @@ npm install
 npm run dev     # http://localhost:3000, runs on typed fixtures of S1-S7
 npm run build   # production build
 npm run lint    # eslint
+npm run test:e2e  # Playwright, mock mode, on its own production build at :3100 (first time: npx playwright install chromium)
+npm run gen:api   # after a server API change: regenerate src/lib/api/generated.ts from docs/api/openapi.json
 ```
 
 Note: `web/AGENTS.md` says this Next.js version (16.x) has breaking changes; read `web/node_modules/next/dist/docs/` before changing framework-level code.
 
 ### Server and SDK
 
-`server/` (FastAPI API and worker) uses Python 3.12 or newer, [uv](https://docs.astral.sh/uv/), `ruff` and `pytest`; setup and tests are in [server/README.md](server/README.md). `sdk/python/` (the `chainsight` package), `demo/` and `deploy/` (Docker Compose) arrive later in Phase 2 ([roadmap](docs/plan/roadmap.md)).
+`server/` (FastAPI API and worker) uses Python 3.12 or newer, [uv](https://docs.astral.sh/uv/), `ruff` and `pytest`; setup and tests are in [server/README.md](server/README.md). `deploy/docker-compose.yml` runs the whole stack (Postgres, API, worker, dashboard; [deployment §2](docs/architecture/deployment.md#2-docker-compose)). CI (`.github/workflows/ci.yml`) runs server lint and tests and the web lint, types, build and e2e on every pull request. `sdk/python/` (the `chainsight` package) and `demo/` arrive later in Phase 2 ([roadmap](docs/plan/roadmap.md)).
 
 ## Issue labels
 

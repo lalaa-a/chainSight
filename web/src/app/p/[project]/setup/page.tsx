@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { IconAlert, IconCheck } from "@/components/icons";
 import { PageHeading, PageSkeleton } from "@/components/page";
+import { NewKeyForm } from "@/components/settings/new-key-form";
 import { CodeBlock, SnippetTabs } from "@/components/setup/snippet-tabs";
-import { api } from "@/lib/api/client";
+import { LiveRefresh } from "@/components/live-refresh";
+import { api, API_MODE } from "@/lib/api/client";
 import type { ApiKey } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { day, time } from "@/lib/format";
@@ -92,7 +95,11 @@ async function Setup({ params }: Pick<PageProps<"/p/[project]/setup">, "params">
   const agentName = safeName(...s.agents_seen.map((a) => a.name)) ?? "my-agent";
   const toolName = safeName(toolKey?.bound_name, ...s.tools_seen.map((t) => t.name)) ?? "my-tool";
 
+  const waiting = !s.first_event_at || !s.agents_seen.length || !s.tools_seen.length;
   return (
+    <>
+    {/* While setup waits for agents and tools to report, the checks below update on their own. */}
+    <LiveRefresh active={API_MODE === "live" && waiting} doneMessage="Agents and tools are reporting." />
     <ol className="space-y-4">
       <Step n={1} title="Project created" done>
         <p>
@@ -106,9 +113,22 @@ async function Setup({ params }: Pick<PageProps<"/p/[project]/setup">, "params">
           {agentKey && <KeyRow k={agentKey} />}
           {toolKey && <KeyRow k={toolKey} />}
         </div>
+        {/* Always mounted: creating the last missing key must not unmount the form that shows its secret. */}
+        <div className="mt-3">
+          {!(agentKey && toolKey) && (
+            <p className="mb-2 text-[13px] text-ink-2">
+              {agentKey ? "Create a tool key, bound to the tool it reports for." : toolKey ? "Create an agent key." : "Create an agent key, then a tool key."}
+            </p>
+          )}
+          <NewKeyForm project={project} />
+        </div>
         <p className="mt-2 text-[12.5px] text-ink-3">
-          A full key is shown once, when it is created; store it as a secret named CHAINSIGHT_API_KEY. The prototype keeps only
-          prefixes.
+          A full key is shown once, when it is created; store it as a secret named CHAINSIGHT_API_KEY. ChainSight keeps only its
+          prefix and a hash. Manage every key under{" "}
+          <Link href={`/p/${encodeURIComponent(project)}/settings#keys`} className="underline">
+            Settings
+          </Link>
+          .
         </p>
       </Step>
 
@@ -170,23 +190,30 @@ async function Setup({ params }: Pick<PageProps<"/p/[project]/setup">, "params">
             <ul className="mt-1 space-y-0.5 text-[12.5px] text-ink-2">
               {s.tools_seen.map((t) => (
                 <li key={t.name}>
-                  <span className="font-semibold text-ink">{t.name}</span>: <span className="font-mono">{t.operations.join(", ")}</span>
+                  <span className="font-semibold text-ink">{t.name}</span>
+                  {t.operations.length > 0 && <>: <span className="font-mono">{t.operations.join(", ")}</span></>}
                 </li>
               ))}
             </ul>
           </Check>
-          <Check ok={s.context_missing_calls === 0}>
-            {s.context_missing_calls === 0
-              ? "Every call carried ChainSight context"
-              : `${s.context_missing_calls} calls arrived without ChainSight context: check that each agent calls instrument_a2a() or uses cs.http_client()`}
-          </Check>
-          <Check ok={s.unlinked_tool_reports === 0}>
-            {s.unlinked_tool_reports === 0
-              ? "Every tool report linked to an agent step"
-              : `${s.unlinked_tool_reports} tool reports could not be linked to an agent step`}
-          </Check>
+          {/* With nothing received, "every call" would be true of no calls: show these once there is evidence. */}
+          {s.agents_seen.length > 0 && (
+            <Check ok={s.context_missing_calls === 0}>
+              {s.context_missing_calls === 0
+                ? "Every call carried ChainSight context"
+                : `${s.context_missing_calls} calls arrived without ChainSight context: check that each agent calls instrument_a2a() or uses cs.http_client()`}
+            </Check>
+          )}
+          {s.tools_seen.length > 0 && (
+            <Check ok={s.unlinked_tool_reports === 0}>
+              {s.unlinked_tool_reports === 0
+                ? "Every tool report linked to an agent step"
+                : `${s.unlinked_tool_reports} tool reports could not be linked to an agent step`}
+            </Check>
+          )}
         </ul>
       </Step>
     </ol>
+    </>
   );
 }

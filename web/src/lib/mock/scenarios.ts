@@ -292,7 +292,8 @@ const FILLERS: ScenarioDef[] = [
   cleanRefund("R31", 31, "2026-12-06T09:05:12.000Z", 2),
   cleanStatus("R27", 27, "2026-12-06T09:08:40.000Z", 3),
   cleanRefund("R35", 35, "2026-12-06T09:26:03.000Z", 1),
-  cleanStatus("R44", 44, "2026-12-06T09:51:27.000Z", 6),
+  // Shows the telemetry-gap notice: the tool dropped events, but every step still has its record.
+  { ...cleanStatus("R44", 44, "2026-12-06T09:51:27.000Z", 6), telemetryGaps: [{ emitter: "orders-db", dropped: 3 }] },
   cleanRefund("R66", 66, "2026-12-06T10:02:55.000Z", 6, supervisor),
 ];
 

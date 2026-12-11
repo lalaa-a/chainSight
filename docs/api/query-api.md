@@ -2,7 +2,7 @@
 
 > **Status:** Draft for Round 2 · **Owner:** WS2
 
-The read and admin API used by the dashboard. Base path `/api/v1`. Response shapes are defined by [`web/src/lib/api/types.ts`](../../web/src/lib/api/types.ts); this page is written from that file and the Pydantic models in the server use the **same class names** so the generated OpenAPI types match ([ADR-0011](../decisions/0011-contract-first-api-and-generated-types.md)). Where this page and `types.ts` disagree, `types.ts` wins until Round 3 replaces it with generated types. Vocabulary: [domain-model.md](../architecture/domain-model.md). Write path: [ingest-api.md](ingest-api.md).
+The read and admin API used by the dashboard. Base path `/api/v1`. Response shapes are defined by the server's Pydantic models; the dashboard's [`web/src/lib/api/types.ts`](../../web/src/lib/api/types.ts) must equal the types generated from them, and both sides use the **same class names** so each hand-written type has a generated twin ([ADR-0011](../decisions/0011-contract-first-api-and-generated-types.md)). The server's document is committed as [`openapi.json`](openapi.json) and the dashboard generates `web/src/lib/api/generated.ts` from it; `web/src/lib/api/contract.check.ts` makes the type check fail unless every shared type in `types.ts` equals its generated twin, and CI fails if either generated file is stale. The check compares response shapes only: request bodies, query parameters, `Problem`, paths, methods and status codes are not compared, and an object keyed by an enum (`credential_kinds`) is compared as a string-keyed map. Where this page and the generated types disagree, the generated types win. Vocabulary: [domain-model.md](../architecture/domain-model.md). Write path: [ingest-api.md](ingest-api.md).
 
 Items marked **Proposed** are the backend team's choices where the canonical docs are silent.
 
@@ -321,7 +321,7 @@ Shortening `retention_days` takes effect at the next nightly purge. Changing the
 
 ## 13. Authentication
 
-`types.ts` defines no user model; `Me` below is **Proposed**.
+`Me` as built (`GET /auth/me`, `POST /auth/login`):
 
 ```ts
 interface Me {

@@ -3,7 +3,7 @@
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from ipaddress import ip_address
+from ipaddress import ip_address, ip_network
 from urllib.parse import urlsplit
 
 from fastapi import Path, Request
@@ -38,10 +38,19 @@ def require_json(request: Request) -> None:
         raise Problem(415, "Send the body as application/json.")
 
 
+def _trusted(peer: str, proxies: list[str]) -> bool:
+    """Whether the direct peer is one of the configured proxy addresses or inside one of their ranges."""
+    try:
+        address = ip_address(peer)
+    except ValueError:  # no peer, or a test client's name
+        return False
+    return any(address in ip_network(entry, strict=False) for entry in proxies)
+
+
 def client_ip(request: Request) -> str:
     """The client address; from `X-Forwarded-For` only when the direct peer is a trusted proxy (the BFF)."""
     peer = request.client.host if request.client else ""
-    if peer in request.app.state.settings.trusted_proxy_ips:
+    if _trusted(peer, request.app.state.settings.trusted_proxy_ips):
         forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
         try:
             return str(ip_address(forwarded))
