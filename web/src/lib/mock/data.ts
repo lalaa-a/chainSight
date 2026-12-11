@@ -19,7 +19,7 @@ import type {
   StepDetail,
 } from "@/lib/api/types";
 import { buildRun, RULESET_VERSION, type BuiltRun } from "./build";
-import { A, B, C, SCENARIOS, T, billingHistory, inventoryHistory, sandboxHistory } from "./scenarios";
+import { A, B, C, SCENARIOS, T, billingHistory, catalogHistory, fulfillmentHistory, inventoryHistory, sandboxHistory } from "./scenarios";
 
 export const DEMO_PROJECT = "acme-support";
 
@@ -135,6 +135,8 @@ const demoProjects = [
   { slug: "billing-operations", name: "Billing Operations", runs: billingHistory.map(buildRun) },
   { slug: "inventory-sync", name: "Inventory Sync", runs: inventoryHistory.map(buildRun) },
   { slug: "new-sandbox", name: "New Sandbox", runs: sandboxHistory.map(buildRun) },
+  { slug: "order-fulfillment", name: "Order Fulfillment", runs: fulfillmentHistory.map(buildRun) },
+  { slug: "product-catalog", name: "Product Catalog", runs: catalogHistory.map(buildRun) },
 ].map(({ slug, name, runs }) => ({
   summary: { slug, name, created_at: createdAt, runs_7d: runs.length, status_counts: statusCounts(runs.map(summaryOf)) },
   runs,
@@ -154,9 +156,12 @@ export const mockApi = {
   async listRuns(project: string, query: RunsQuery = {}): Promise<RunsPage> {
     const runs = projectData(project)?.runs ?? [];
     const q = query.q?.trim().toLowerCase();
-    const matching = runs.map(summaryOf).filter(
+    const matching = runs.map((run) => ({
+      ...summaryOf(run),
+      finding_items: run.detail.findings.map(({ code, severity, title }) => ({ code, severity, title })),
+    })).filter(
       (r) =>
-        (!query.finding || projectTrace(project, r.trace_id)?.detail.findings.some((f) => f.code === query.finding)) &&
+        (!query.finding || r.finding_items.some((f) => f.code === query.finding)) &&
         (!query.agent || r.chain.includes(query.agent)) &&
         (!q || r.trace_id.startsWith(q) || (r.label ?? "").toLowerCase().includes(q)),
     );

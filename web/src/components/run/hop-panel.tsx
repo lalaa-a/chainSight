@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import type { CredentialView, Finding, HopDetail } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { day, time } from "@/lib/format";
+import { dateTime } from "@/lib/format";
 import { CREDENTIAL_MEANING } from "@/lib/labels";
 import { unique } from "@/lib/scopes";
+import { CopyButton } from "../copy-button";
 import { IconCheck } from "../icons";
 import { CredentialKindBadge, ScopeList } from "../marks";
 import { FindingList } from "./findings";
@@ -71,7 +72,10 @@ export function CredentialFacts({ cred, gapNote }: { cred: CredentialView | null
   return (
     <Facts>
       <FactRow label="Fingerprint">
-        <span className="break-all font-mono text-[12.5px]">{cred.fp}</span>
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span className="break-all font-mono text-[12.5px]">{cred.fp}</span>
+          <CopyButton value={cred.fp} srLabel="credential fingerprint" className="px-1.5 py-0.5" />
+        </span>
       </FactRow>
       <FactRow label="Kind">
         <span className="flex flex-wrap items-center gap-2">
@@ -87,9 +91,7 @@ export function CredentialFacts({ cred, gapNote }: { cred: CredentialView | null
       <FactRow label="Acting for">{cred.act_chain.length ? cred.act_chain.join(", then ") : <span className="text-ink-3">no act claim</span>}</FactRow>
       <FactRow label="Expires">
         {cred.expires_at ? (
-          <time dateTime={cred.expires_at}>
-            {day(cred.expires_at)}, {time(cred.expires_at)} UTC
-          </time>
+          <time dateTime={cred.expires_at}>{dateTime(cred.expires_at, true)}</time>
         ) : (
           <span className="text-ink-3">not known</span>
         )}
@@ -121,9 +123,9 @@ export function HopPanel({ hop, findings, gap }: { hop: HopDetail | null; findin
         <DrawerTitle
           sub={
             <>
-              Sent <time dateTime={hop.sent_at}>{time(hop.sent_at)} UTC</time>
+              Sent <time dateTime={hop.sent_at}>{dateTime(hop.sent_at, true)}</time>
               {hop.received_at ? (
-                <>, received {time(hop.received_at)} UTC</>
+                <>, received {dateTime(hop.received_at, true)}</>
               ) : (
                 <>, never received</>
               )}
@@ -172,6 +174,17 @@ export function HopPanel({ hop, findings, gap }: { hop: HopDetail | null; findin
             </tbody>
           </table>
         </div>
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-3">
+          <li>
+            <span aria-hidden className="font-mono font-bold text-lane">+</span> added by a token exchange
+          </li>
+          <li>
+            <span aria-hidden className="font-mono font-bold">−</span> removed
+          </li>
+          <li>
+            <span aria-hidden className="font-mono font-bold text-bad">−</span> removed but still needed later
+          </li>
+        </ul>
       </DrawerSection>
 
       <DrawerSection title="Decision">
@@ -179,7 +192,7 @@ export function HopPanel({ hop, findings, gap }: { hop: HopDetail | null; findin
           <div className="space-y-2">
             <p className="text-[13px] text-ink-2">
               Token exchange ({hop.exchange.method === "rfc8693" ? "RFC 8693" : "custom"}) at{" "}
-              <time dateTime={hop.exchange.at}>{time(hop.exchange.at)} UTC</time>
+              <time dateTime={hop.exchange.at}>{dateTime(hop.exchange.at, true)}</time>
             </p>
             <Facts>
               <FactRow label="Requested">
@@ -228,7 +241,14 @@ export function HopPanel({ hop, findings, gap }: { hop: HopDetail | null; findin
       </DrawerSection>
 
       <DrawerSection title={`Credential sent by ${hop.from_agent}`}>
-        <CredentialFacts cred={hop.credential} />
+        <details>
+          <summary className="cursor-pointer rounded text-[13px] font-semibold text-link hover:underline">
+            Show credential details
+          </summary>
+          <div className="mt-3">
+            <CredentialFacts cred={hop.credential} />
+          </div>
+        </details>
       </DrawerSection>
 
       <DrawerSection title={`Credential as ${hop.to_agent} saw it`}>
@@ -237,10 +257,17 @@ export function HopPanel({ hop, findings, gap }: { hop: HopDetail | null; findin
             {fpMatches ? "Same fingerprint as the one sent" : "Different fingerprint from the one sent"}
           </p>
         )}
-        <CredentialFacts
-          cred={hop.inbound_credential}
-          gapNote={broken ? "The callee never received the context." : gap ? "Not reported (possible telemetry gap)." : "Not reported."}
-        />
+        <details>
+          <summary className="cursor-pointer rounded text-[13px] font-semibold text-link hover:underline">
+            Show credential details
+          </summary>
+          <div className="mt-3">
+            <CredentialFacts
+              cred={hop.inbound_credential}
+              gapNote={broken ? "The callee never received the context." : gap ? "Not reported (possible telemetry gap)." : "Not reported."}
+            />
+          </div>
+        </details>
       </DrawerSection>
 
       <DrawerSection title="A2A">

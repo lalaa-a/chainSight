@@ -1,7 +1,8 @@
 import type { Finding, Invocation, StepDetail } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { preciseTime, shortId } from "@/lib/format";
+import { dateTime, shortId } from "@/lib/format";
 import { CLAIM_LABEL, EFFECT_LABEL } from "@/lib/labels";
+import { CopyButton } from "../copy-button";
 import { ClaimBadge, CredentialKindBadge, ScopeList, VerdictBadge } from "../marks";
 import { FindingList } from "./findings";
 import { DrawerSection, DrawerTitle, FactRow, Facts, NotFoundInDrawer } from "./hop-panel";
@@ -63,7 +64,7 @@ export function VerificationPanel({
                 <ClaimBadge claim={claim.status} verdict={running ? null : step.verdict} pending={running && claim.status === "running"} />
               </FactRow>
               <FactRow label="At">
-                <time dateTime={claim.reported_at}>{preciseTime(claim.reported_at)}</time>
+                <time dateTime={claim.reported_at}>{dateTime(claim.reported_at, true)}</time>
               </FactRow>
               <FactRow label="Claimed">
                 {claim.claimed_effects.length ? (
@@ -143,6 +144,13 @@ export function VerificationPanel({
                   <span className="font-mono text-[12px]" title={last.credential.fp}>
                     {shortId(last.credential.fp, 11)}…
                   </span>
+                  <CopyButton
+                    value={last.credential.fp}
+                    srLabel="credential fingerprint"
+                    label="Copy"
+                    copiedLabel="Copied"
+                    className="px-1.5 py-0.5 text-[11.5px]"
+                  />
                   <CredentialKindBadge kind={last.credential.kind} />
                 </span>
               </FactRow>
@@ -167,7 +175,7 @@ export function VerificationPanel({
                     {agentAttempt ? (
                       <p className="text-ink-2">
                         {step.agent} {RESULT_TEXT[agentAttempt.result]}{" "}
-                        <span className="text-ink-3">at {preciseTime(agentAttempt.started_at)}</span>
+                        <span className="text-ink-3">at {dateTime(agentAttempt.started_at, true)}</span>
                       </p>
                     ) : (
                       <p className="text-ink-3">Not reported by the agent</p>

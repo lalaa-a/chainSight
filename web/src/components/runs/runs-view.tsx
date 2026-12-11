@@ -1,10 +1,11 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
-import type { FindingCode, RunsQuery, RunStatus } from "@/lib/api/types";
+import { useEffect, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
+import type { RunsQuery, RunStatus } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { FINDING_CODES, FINDING_LABEL, RUN_STATUSES, RUN_STATUS_LABEL } from "@/lib/labels";
+import { FINDING_TYPES, isFindingCode } from "@/lib/findings";
+import { RUN_STATUSES, RUN_STATUS_LABEL } from "@/lib/labels";
 import { IconSearch } from "../icons";
 
 type Tab = RunStatus | "all";
@@ -42,7 +43,21 @@ export function RunsView({
     }
   }
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const searchRef = useRef<HTMLInputElement>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // "/" focuses the run search, unless the user is already typing in a field.
+  useEffect(() => {
+    function onKeyDown(e: globalThis.KeyboardEvent) {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const active: Tab = query.status ?? "all";
 
@@ -81,7 +96,7 @@ export function RunsView({
   const filtered = Boolean(query.status || query.finding || query.q);
 
   return (
-    <div>
+    <div className="runs-view">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div role="tablist" aria-label="Run status" className="flex flex-wrap gap-1 rounded-lg border border-rule bg-paper p-1">
           {TABS.map((tab, i) => {
@@ -114,38 +129,44 @@ export function RunsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <label htmlFor="runs-q" className="sr-only">
-              Search label or trace id
-            </label>
-            <IconSearch size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
-            <input
-              id="runs-q"
-              type="search"
-              value={q}
-              placeholder="Search label or trace id"
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => {
-                const v = e.target.value;
-                setQ(v);
-                clearTimeout(debounce.current);
-                debounce.current = setTimeout(() => navigate({ q: v.trim() }), 250);
-              }}
-              className="w-60 rounded-md border border-rule bg-paper py-1.5 pl-8 pr-2 text-[13px] text-ink placeholder:text-ink-3"
-            />
-          </div>
+          <label htmlFor="runs-q" className="flex items-center gap-1.5 text-[13px] text-ink-2">
+            Search
+            <span className="relative inline-flex">
+              <IconSearch size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
+              <input
+                ref={searchRef}
+                id="runs-q"
+                type="search"
+                value={q}
+                placeholder="Label or trace id"
+                title="Press / to focus search"
+                aria-keyshortcuts="/"
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setQ(v);
+                  clearTimeout(debounce.current);
+                  debounce.current = setTimeout(() => navigate({ q: v.trim() }), 250);
+                }}
+                className="w-60 rounded-md border border-rule bg-paper py-1.5 pl-8 pr-2 text-[13px] text-ink placeholder:text-ink-3"
+              />
+            </span>
+          </label>
           <label className="flex items-center gap-1.5 text-[13px] text-ink-2">
             Finding
             <select
               value={query.finding ?? ""}
-              onChange={(e) => navigate({ finding: (e.target.value || undefined) as FindingCode | undefined })}
+              onChange={(e) => {
+                const code = e.target.value;
+                navigate({ finding: isFindingCode(code) ? code : undefined });
+              }}
               className="rounded-md border border-rule bg-paper px-2 py-1.5 text-[13px] text-ink"
             >
               <option value="">Any</option>
-              {FINDING_CODES.map((c) => (
-                <option key={c} value={c}>
-                  {FINDING_LABEL[c]}
+              {Object.entries(FINDING_TYPES).map(([code, { label }]) => (
+                <option key={code} value={code}>
+                  {label}
                 </option>
               ))}
             </select>
@@ -157,7 +178,7 @@ export function RunsView({
               onChange={(e) => navigate({ sort: e.target.value as RunsQuery["sort"] })}
               className="rounded-md border border-rule bg-paper px-2 py-1.5 text-[13px] text-ink"
             >
-              <option value="attention">Needs attention first</option>
+              <option value="attention">Needs Attention first</option>
               <option value="newest">Newest first</option>
             </select>
           </label>
@@ -187,7 +208,7 @@ export function RunsView({
         id="runs-panel"
         aria-labelledby={`tab-${active}`}
         aria-busy={pending}
-        className={cx("transition-opacity", pending && "opacity-60")}
+        className={cx("runs-results transition-opacity", pending && "opacity-60")}
       >
         {children}
       </div>

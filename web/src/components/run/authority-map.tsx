@@ -279,7 +279,7 @@ function ToolCell({ cell: c }: { cell: MapCell }) {
       kind="step"
       id={c.stepId}
       className="group outline-none"
-      label={`${c.operation} on ${c.resource ?? "no resource"} by ${c.caller}: tool ${OUTCOME_LABEL[c.outcome]}, verdict ${VERDICT_LABEL[c.verdict].toLowerCase()}.${others} Open the verification.`}
+      label={`${c.operation} on ${c.resource ?? "no resource"} by ${c.caller}: tool ${OUTCOME_LABEL[c.outcome]}, verdict ${VERDICT_LABEL[c.verdict].toLowerCase()}.${others} View step details.`}
     >
       <rect
         x={c.x + 8}
@@ -347,7 +347,7 @@ function HopBand({ hop: h, top, bottom }: { hop: MapHop; top: number; bottom: nu
     .filter(Boolean)
     .join("; ");
   return (
-    <DrawerLink kind="hop" id={h.hopId} className="group outline-none" label={`${label}. Open the hop.`}>
+    <DrawerLink kind="hop" id={h.hopId} className="group outline-none" label={`${label}. View hop details.`}>
       <rect
         x={h.x1}
         y={top}

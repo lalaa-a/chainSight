@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { cx } from "@/lib/cx";
 import { IconMonitor, IconMoon, IconSun } from "../icons";
 
@@ -64,34 +64,29 @@ function subscribe(onChange: () => void) {
 }
 
 export function ThemeSwitch({ className }: { className?: string }) {
-  const name = useId();
   // The server cannot know the stored choice; React re-renders with it after hydration.
   const theme = useSyncExternalStore(subscribe, readTheme, () => "system" as Theme);
   return (
-    <fieldset className={cx("flex shrink-0 gap-0.5 rounded-md border border-rule bg-paper p-0.5", className)}>
-      <legend className="sr-only">Theme</legend>
-      {OPTIONS.map(({ value, label, Icon }) => (
-        <label
-          key={value}
-          title={label}
-          className={cx(
-            "relative flex size-7 cursor-pointer items-center justify-center rounded text-ink-3 hover:text-ink",
-            "has-checked:bg-ink has-checked:text-paper",
-            "has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-link",
-          )}
-        >
-          <input
-            type="radio"
-            name={name}
-            value={value}
-            checked={theme === value}
-            onChange={() => setTheme(value)}
-            className="sr-only"
-          />
-          <Icon size={15} />
-          <span className="sr-only">{label}</span>
-        </label>
-      ))}
-    </fieldset>
+    <div role="group" aria-label="Theme" className={cx("flex shrink-0 gap-0.5 rounded-md border border-rule bg-paper p-0.5", className)}>
+      {OPTIONS.map(({ value, label, Icon }) => {
+        const selected = theme === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            title={label}
+            aria-label={`${label} theme`}
+            aria-pressed={selected}
+            onClick={() => setTheme(value)}
+            className={cx(
+              "relative flex size-11 items-center justify-center rounded text-ink-3 hover:text-ink",
+              selected ? "bg-ink text-paper" : "hover:bg-paper-2",
+            )}
+          >
+            <Icon size={15} />
+          </button>
+        );
+      })}
+    </div>
   );
 }

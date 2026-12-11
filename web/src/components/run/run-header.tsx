@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { HopDetail, RunDetail, RunStatus, StepDetail } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { day, duration, time } from "@/lib/format";
+import { dateTime, duration } from "@/lib/format";
 import { CopyButton } from "../copy-button";
 import { IconAlert, IconCheck, IconFlag, IconHelp, IconX } from "../icons";
 import { ClaimBadge, LiveDot, RunStatusBadge, Time } from "../marks";
@@ -64,9 +64,7 @@ export function RunHeader({
           )}
         </Fact>
         <Fact label="Started">
-          <Time iso={r.started_at}>
-            {day(r.started_at)}, {time(r.started_at)} UTC
-          </Time>
+          <Time iso={r.started_at}>{dateTime(r.started_at, true)}</Time>
         </Fact>
         <Fact label={running ? "Running" : "Took"}>
           {running ? (

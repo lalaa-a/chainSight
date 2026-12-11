@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Breadcrumb } from "./breadcrumb";
 import { ModeBadge } from "./mode-badge";
 import { SignOutButton } from "./sign-out-button";
+import { ThemeSwitch } from "./theme-switch";
 import { TraceSearch } from "./trace-search";
 
 export async function TopBar({ params }: { params: Promise<{ project: string }> }) {
@@ -16,6 +17,7 @@ export async function TopBar({ params }: { params: Promise<{ project: string }> 
         <TraceSearch base={base} />
         <ModeBadge />
         <SignOutButton />
+        <ThemeSwitch />
       </div>
     </TopBarFrame>
   );

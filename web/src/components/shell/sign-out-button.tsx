@@ -1,7 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useFormStatus } from "react-dom";
 import { signOut } from "@/lib/api/session";
+
+function SignOutSubmit() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="rounded-md border border-bad px-3 py-1.5 text-[13px] font-semibold text-bad disabled:opacity-60"
+    >
+      {pending ? "Signing out…" : "Sign out"}
+    </button>
+  );
+}
 
 /** Ends the session: the API's in live mode, the demo account's in the sample-data demo. */
 export function SignOutButton() {
@@ -47,9 +61,7 @@ export function SignOutButton() {
             >
               Cancel
             </button>
-            <button type="submit" className="rounded-md border border-bad px-3 py-1.5 text-[13px] font-semibold text-bad">
-              Sign out
-            </button>
+            <SignOutSubmit />
           </div>
         </form>
       </dialog>

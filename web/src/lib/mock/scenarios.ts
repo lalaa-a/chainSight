@@ -461,3 +461,59 @@ export const sandboxHistory = delegateProjectRuns([
   recordedAction(sandboxBase, "Verify saved configuration", "2026-12-06T08:06:00Z", "fixture.verify", "fixtures:read",
     "fixtures/config", 2, 2, "A separate read confirmed version 2 of the configuration. No further change was recorded."),
 ], "test-coordinator", "fixtures:read", ["fixtures:read", "fixtures:write", "tests:execute", "results:read"]);
+
+type RecordedWorkflow = [
+  label: string,
+  operation: string,
+  scope: string,
+  resource: string,
+  before: number,
+  after: number,
+];
+
+function verifiedHistory(
+  coordinator: string,
+  agent: string,
+  tool: string,
+  readScope: string,
+  workflows: RecordedWorkflow[],
+): ScenarioDef[] {
+  const base: ScenarioDef = {
+    ...inventoryRun, key: agent, rootAgent: agent, chain: [agent], tools: [tool],
+    steps: [{ ...inventoryRun.steps[0], agent, tool }],
+  };
+  const runs = workflows.map(([label, operation, scope, resource, before, after], index) => {
+    const time = `2026-12-06T09:${String(index * 5).padStart(2, "0")}:00Z`;
+    const summary = before === after
+      ? `${tool} confirmed the lookup of ${resource} at version ${before}; nothing changed.`
+      : `${tool} confirmed one update to ${resource}, from version ${before} to ${after}.`;
+    return recordedAction(base, label, time, operation, scope, resource, before, after, summary);
+  });
+  return delegateProjectRuns(runs, coordinator, readScope, workflows.map(([, , scope]) => scope));
+}
+
+export const fulfillmentHistory = verifiedHistory(
+  "fulfillment-coordinator", "dispatch-agent", "dispatch-store", "shipments:read",
+  [
+    ["Check shipment 301", "shipments.get", "shipments:read", "shipments/301", 1, 1],
+    ["Pack shipment 301", "shipments.pack", "shipments:pack", "shipments/301", 1, 2],
+    ["Assign carrier to shipment 301", "shipments.assign_carrier", "shipments:dispatch", "shipments/301", 2, 3],
+    ["Record pickup for shipment 301", "shipments.record_pickup", "shipments:dispatch", "shipments/301", 3, 4],
+    ["Check shipment tracking", "shipments.track", "shipments:read", "shipments/301", 4, 4],
+    ["Confirm delivery of shipment 301", "shipments.confirm_delivery", "shipments:dispatch", "shipments/301", 4, 5],
+    ["Read delivery confirmation", "shipments.get_confirmation", "shipments:read", "shipments/301", 5, 5],
+  ],
+);
+
+export const catalogHistory = verifiedHistory(
+  "catalog-coordinator", "merchandising-agent", "catalog-store", "catalog:read",
+  [
+    ["Read product 214", "catalog.get_product", "catalog:read", "products/214", 3, 3],
+    ["Update product description", "catalog.update_description", "catalog:write", "products/214", 3, 4],
+    ["Set product category", "catalog.set_category", "catalog:write", "products/214", 4, 5],
+    ["Update product price", "catalog.set_price", "pricing:write", "products/214", 5, 6],
+    ["Review product draft", "catalog.review_draft", "catalog:read", "products/214", 6, 6],
+    ["Publish product 214", "catalog.publish", "catalog:publish", "products/214", 6, 7],
+    ["Verify published listing", "catalog.get_listing", "catalog:read", "products/214", 7, 7],
+  ],
+);

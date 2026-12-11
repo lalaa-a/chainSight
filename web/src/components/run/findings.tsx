@@ -17,11 +17,11 @@ export function FindingCard({
 }) {
   const target =
     f.subject.type === "hop"
-      ? { kind: "hop" as const, id: f.subject.id, label: "Show the hop" }
+      ? { kind: "hop" as const, id: f.subject.id, label: "View hop details" }
       : f.subject.type === "step" && hopId
-        ? { kind: "hop" as const, id: hopId, label: "Show the hop" }
+        ? { kind: "hop" as const, id: hopId, label: "View hop details" }
         : f.subject.type === "step"
-          ? { kind: "step" as const, id: f.subject.id, label: "Show the step" }
+          ? { kind: "step" as const, id: f.subject.id, label: "View step details" }
           : null;
   const subjectLink = target ? (
     <DrawerLink kind={target.kind} id={target.id} className="rounded text-[13px] font-semibold text-link hover:underline">

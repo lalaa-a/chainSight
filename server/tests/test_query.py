@@ -131,6 +131,11 @@ async def test_runs_list_order_counts_filters_and_paging(client, db, settings, s
     assert only_failed["counts"]["verified"] == 1  # counts ignore the status filter
     by_finding = (await client.get(f"{API}/runs", params={"finding": "authority_lost"})).json()
     assert [r["trace_id"] for r in by_finding["items"]] == [traces["failed"]]
+    by_secondary = (await client.get(f"{API}/runs", params={"finding": "claim_contradicted"})).json()
+    [matched] = by_secondary["items"]
+    assert matched["trace_id"] == traces["failed"]
+    assert matched["top_finding"]["code"] == "authority_lost"
+    assert {f["code"] for f in matched["finding_items"]} == {"authority_lost", "claim_contradicted"}
     by_label = (await client.get(f"{API}/runs", params={"q": "ORDER 57"})).json()
     assert [r["trace_id"] for r in by_label["items"]] == [traces["verified"]]
     by_prefix = (await client.get(f"{API}/runs", params={"q": "3333"})).json()

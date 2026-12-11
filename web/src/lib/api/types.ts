@@ -9,6 +9,10 @@
  * OpenAPI schema (ADR-0011); until then the backend must match it.
  */
 
+import type { FindingCode } from "../findings";
+
+export type { FindingCode } from "../findings";
+
 // ── Enums (domain-model §3) ────────────────────────────────────────────────
 
 export type RunStatus = "running" | "failed" | "unverified" | "flagged" | "verified";
@@ -23,15 +27,6 @@ export type CredentialKind = "own" | "exchanged" | "forwarded" | "shared" | "unk
 export type ContextPresence = "present" | "missing";
 export type Severity = "high" | "medium" | "low";
 export type RuleId = "F1" | "F2" | "F3" | "F4" | "F5";
-export type FindingCode =
-  | "authority_lost"
-  | "credential_forwarded"
-  | "credential_shared"
-  | "excess_privilege"
-  | "claim_contradicted"
-  | "claim_unverified"
-  | "duplicate_effect"
-  | "outcome_unknown";
 
 // ── Shared pieces ──────────────────────────────────────────────────────────
 
@@ -102,8 +97,18 @@ export interface RunSummary {
   orphan: boolean; // started without upstream context
 }
 
+export interface RunFinding {
+  code: string;
+  severity?: Severity | null;
+  title: string;
+}
+
+export interface RunListItem extends RunSummary {
+  finding_items: RunFinding[];
+}
+
 export interface RunsPage {
-  items: RunSummary[];
+  items: RunListItem[];
   counts: Record<RunStatus, number>;
   next_cursor: string | null;
 }

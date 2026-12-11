@@ -56,7 +56,7 @@ class FindingCounts(BaseModel):
 
 
 class TopFinding(BaseModel):
-    code: FindingCode
+    code: str
     severity: Severity
     title: str
 
@@ -88,8 +88,12 @@ class RunSummary(BaseModel):
     orphan: bool
 
 
+class RunListItem(RunSummary):
+    finding_items: list[TopFinding]
+
+
 class RunsPage(BaseModel):
-    items: list[RunSummary]
+    items: list[RunListItem]
     counts: dict[RunStatus, int]
     next_cursor: str | None
 
