@@ -22,7 +22,14 @@ async function expectNoViolations(page: Page) {
 async function drawerOpen(page: Page) {
   const dialog = page.locator("dialog[open]");
   await expect(dialog).toBeVisible();
-  await dialog.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)));
+  await dialog.evaluate((d) =>
+    Promise.all(
+      d
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity) // a live dot pulses forever
+        .map((a) => a.finished),
+    ),
+  );
 }
 
 async function firstRun(page: Page): Promise<string> {
@@ -47,6 +54,19 @@ for (const scheme of ["light", "dark"] as const) {
                           "/p/acme-support/settings", "/p/no-such-project/runs"]) { // prettier-ignore
         test(`page ${path}`, async ({ page }) => {
           await page.goto(path);
+          await expectNoViolations(page);
+        });
+      }
+
+      // Running (pending and provisional badges), indeterminate, telemetry gap.
+      for (const label of ["Refund order 90", "Refund order 80", "Status of order 44"]) {
+        test(`run "${label}" with its first step open`, async ({ page }) => {
+          await page.goto("/p/acme-support/runs");
+          await page.getByRole("link", { name: label, exact: true }).first().click();
+          await expect(page.getByText("Trace id", { exact: true })).toBeVisible();
+          await expectNoViolations(page);
+          await page.locator("#steps a[href^='?step=']").first().click();
+          await drawerOpen(page);
           await expectNoViolations(page);
         });
       }

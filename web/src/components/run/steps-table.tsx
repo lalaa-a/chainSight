@@ -57,7 +57,7 @@ export function StepsTable({
                 <ScopeList scopes={s.required_scopes} />
               </td>
               <td className="px-3 py-2.5">
-                <ClaimBadge claim={s.claim} verdict={s.verdict} pending={running && s.claim === "running"} />
+                <ClaimBadge claim={s.claim} verdict={running ? null : s.verdict} pending={running && s.claim === "running"} />
               </td>
               <td className="px-3 py-2.5">
                 <OutcomeMark outcome={s.outcome} />

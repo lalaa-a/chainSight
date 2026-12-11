@@ -35,7 +35,7 @@ test("1 runs list: worst status first, running before verified", async ({ page }
   expect(new Set(statuses)).toEqual(new Set(order));
 });
 
-test("2 run chain: S1 explains the denied refund from the top finding", async ({ page }) => {
+test("2 run chain: S1 says where authority was lost and marks that handoff", async ({ page }) => {
   await openRun(page, "Refund order 42");
   const main = page.getByRole("main");
   await expect(main.getByText("Failed", { exact: true }).first()).toBeVisible();
@@ -54,9 +54,12 @@ test("3 hop detail: S1 exchange requested orders:write, granted openid orders:re
   await expect(drawer).toBeVisible();
   await expect(page).toHaveURL(/\?hop=/);
   await expect(drawer).toContainText("Token exchange (RFC 8693)");
-  const decision = drawer.locator("section, div").filter({ hasText: /^Decision/ }).first();
-  await expect(decision).toContainText(/Requested[\s\S]*orders:read[\s\S]*orders:write/);
-  await expect(decision).toContainText(/Granted[\s\S]*openid[\s\S]*orders:read/);
+  const fact = (name: string) => drawer.locator("dt", { hasText: new RegExp(`^${name}$`) }).locator("xpath=following-sibling::dd[1]");
+  await expect(fact("Requested")).toContainText("orders:read");
+  await expect(fact("Requested")).toContainText("orders:write");
+  await expect(fact("Granted")).toContainText("openid");
+  await expect(fact("Granted")).toContainText("orders:read");
+  await expect(fact("Granted")).not.toContainText("orders:write"); // the S1 bug: write was not granted
   await expect(drawer.getByText("exchanged", { exact: true }).first()).toBeVisible();
 });
 
@@ -77,12 +80,14 @@ test("4 verification: S4 shows both effects of the retried refund", async ({ pag
 test("4 verification: S5 is indeterminate", async ({ page }) => {
   await openRun(page, "Refund order 80");
   const drawer = await openStep(page, "orders.refund");
-  await expect(drawer).toContainText(/indeterminate|could not tell|timed out/i);
+  await expect(drawer.getByText("Indeterminate", { exact: true }).first()).toBeVisible();
 });
 
 test("4 verification: a running run shows no verdict as final", async ({ page }) => {
   await openRun(page, "Refund order 90");
-  await expect(page.locator("#steps tbody tr").first()).toContainText("Verified, provisional");
+  const row = page.locator("#steps tbody tr").first();
+  await expect(row).toContainText("Verified, provisional");
+  await expect(row).not.toContainText("by the tool record"); // the claim badge shows no verdict yet
   const drawer = await openStep(page, "orders.get");
   await expect(drawer).toContainText("Verified, provisional");
 });
@@ -123,5 +128,5 @@ test("edge: dropped events are surfaced on the run", async ({ page }) => {
 
 test("edge: an unknown project is a not-found page, not an error", async ({ page }) => {
   await page.goto("/p/no-such-project/runs");
-  await expect(page.getByRole("main")).toContainText(/not found|no project/i);
+  await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
 });

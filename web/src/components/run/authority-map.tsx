@@ -167,7 +167,7 @@ export function AuthorityMap({ model: m, running }: { model: AuthorityMapModel; 
           ))}
 
           {m.cells.map((c) => (
-            <ToolCell key={c.key} cell={c} />
+            <ToolCell key={c.key} cell={c} running={running} />
           ))}
 
           {/* Hops last, so the whole band between two agents is one target. */}
@@ -228,7 +228,8 @@ function ColumnHead({ column: c, running }: { column: MapColumn; running: boolea
   }
   const label = c.claim ? CLAIM_LABEL[c.claim] : "no claim";
   const pending = running && c.claim === "running";
-  const verdict = pending ? null : c.verdict;
+  // No verdict reads as final before the run settles (domain-model §4); the steps table carries the provisional one.
+  const verdict = running ? null : c.verdict;
   const w = 22 + label.length * 6.6;
   const kinds = c.credentialKinds;
   const risky = kinds.some((k) => k === "forwarded" || k === "shared");
@@ -268,7 +269,7 @@ function ColumnHead({ column: c, running }: { column: MapColumn; running: boolea
   );
 }
 
-function ToolCell({ cell: c }: { cell: MapCell }) {
+function ToolCell({ cell: c, running }: { cell: MapCell; running: boolean }) {
   const parts = [OUTCOME_LABEL[c.outcome]];
   if (c.duplicate) parts.push("ran twice");
   if (!c.adjacent) parts.push(`by ${c.caller}`);
@@ -280,7 +281,7 @@ function ToolCell({ cell: c }: { cell: MapCell }) {
       id={c.stepId}
       className="group outline-none"
       // Starts with the visible words (WCAG 2.5.3 label in name), then what the eye gets from position and colour.
-      label={`${c.operation}${c.more > 0 ? ` +${c.more} more` : ""}, ${parts.join(", ")}. On ${c.resource ?? "no resource"} by ${c.caller}, verdict ${VERDICT_LABEL[c.verdict].toLowerCase()}.${others} Open the verification.`}
+      label={`${c.operation}${c.more > 0 ? ` +${c.more} more` : ""}, ${parts.join(", ")}. On ${c.resource ?? "no resource"}${c.adjacent ? ` by ${c.caller}` : ""}, verdict ${VERDICT_LABEL[c.verdict].toLowerCase()}${running ? ", provisional while the run is running" : ""}.${others} Open the verification.`}
     >
       <rect
         x={c.x + 8}
@@ -339,10 +340,10 @@ function HopBand({ hop: h, top, bottom }: { hop: MapHop; top: number; bottom: nu
     ? "chain broken"
     : [h.removed.length && `${h.removed.length} removed`, h.added.length && `${h.added.length} added`].filter(Boolean).join(", ") ||
       "no change";
-  // Read after the visible words (WCAG 2.5.3 label in name).
+  // Read after the visible words (WCAG 2.5.3 label in name), which already say the kind and the counts.
   const label = [
-    `Hop from ${h.from} to ${h.to}`,
-    h.removed.length ? `removed ${h.removed.join(", ")}` : "nothing removed",
+    `Hop from ${h.from} to ${h.to}, ${h.kind} credential`,
+    h.removed.length ? `removed ${h.removed.join(", ")}` : "",
     h.added.length ? `added ${h.added.join(", ")}` : "",
     h.neededRemoved.length ? `${h.neededRemoved.join(", ")} was still needed downstream` : "",
     h.broken ? "the chain is broken here" : "",
