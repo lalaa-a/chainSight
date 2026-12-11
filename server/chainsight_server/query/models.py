@@ -88,9 +88,23 @@ class RunSummary(BaseModel):
     orphan: bool
 
 
+# Runs per status, every status present. A model rather than dict[RunStatus, int]: openapi-typescript drops the
+# dict's key enum, so only fields keep the key set in the generated types (tests/test_contract.py ties them).
+class StatusCounts(BaseModel):
+    running: int
+    failed: int
+    unverified: int
+    flagged: int
+    verified: int
+
+    @classmethod
+    def zero(cls) -> "StatusCounts":
+        return cls(running=0, failed=0, unverified=0, flagged=0, verified=0)
+
+
 class RunsPage(BaseModel):
     items: list[RunSummary]
-    counts: dict[RunStatus, int]
+    counts: StatusCounts
     next_cursor: str | None
 
 
@@ -279,7 +293,7 @@ class ProjectSummary(BaseModel):
     name: str
     created_at: str
     runs_7d: int
-    status_counts: dict[RunStatus, int]
+    status_counts: StatusCounts
 
 
 class AgentFinding(BaseModel):
