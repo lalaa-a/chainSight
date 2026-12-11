@@ -1,5 +1,5 @@
-# Required checks (docs/plan/testing-strategy.md §8). Stages not built yet (SDK contract tests,
-# scenario replay through real SDKs) are added as their code lands.
+# Required checks (docs/plan/testing-strategy.md §8). Stages not built yet (scenario replay through
+# real SDKs, the SDK overhead benchmark) are added as their code lands.
 name: ci
 
 on:
@@ -49,6 +49,30 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       # Includes test_findings (S1-S7 oracle) and test_scenario_streams (S2-S7 through ingest and the worker).
+      - run: uv run pytest -q
+
+  sdk:
+    name: sdk (python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # sdk-design §9. Contract tests import the server, which needs 3.12, so they skip on 3.11.
+        python: ["3.11", "3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: sdk/python
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: sdk/python/uv.lock
+      - run: uv python install ${{ matrix.python }}
+      - run: uv sync --locked --python ${{ matrix.python }}
+      - run: uv run ruff check
+      - run: uv run ruff format --check
       - run: uv run pytest -q
 
   web:

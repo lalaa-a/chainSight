@@ -2,7 +2,7 @@
 
 > **Status:** Draft for Round 2 · **Owner:** WS1
 
-Design for the Python SDK built in Phase 2. No SDK code exists yet. Everything marked **Proposed** is a choice made here, not settled elsewhere. Canonical inputs: [context-propagation.md](../architecture/context-propagation.md) (wire format), [domain-model.md](../architecture/domain-model.md) (names, enums), [findings-rules.md](../architecture/findings-rules.md) (scenarios S1–S7). Event wire schema and endpoints: [ingest-api.md](../api/ingest-api.md).
+Design for the Python SDK in `sdk/python/`. The core (§6) is implemented; the agent, tool and A2A surfaces follow. Everything marked **Proposed** is a choice made here, not settled elsewhere. Canonical inputs: [context-propagation.md](../architecture/context-propagation.md) (wire format), [domain-model.md](../architecture/domain-model.md) (names, enums), [findings-rules.md](../architecture/findings-rules.md) (scenarios S1–S7). Event wire schema and endpoints: [ingest-api.md](../api/ingest-api.md).
 
 Decisions this design implements: [ADR-0002](../decisions/0002-observe-and-verify-only-fail-open.md) (observe only, fail open), [ADR-0004](../decisions/0004-context-propagation-a2a-metadata-and-w3c-headers.md) (context), [ADR-0005](../decisions/0005-credential-fingerprints-keyed-hmac.md) (fingerprints), [ADR-0006](../decisions/0006-role-scoped-ingest-keys.md) (role keys), [ADR-0013](../decisions/0013-metadata-only-privacy-model.md) (metadata only), [ADR-0014](../decisions/0014-one-python-package-two-sdk-surfaces.md) (one package, two surfaces).
 
@@ -231,7 +231,7 @@ The tool does its own authorization with its own validator; `cst.inbound_scopes(
 
 ### 6.3 Credential classification
 
-Implements [context-propagation §6 and §7](../architecture/context-propagation.md#6-describing-a-credential). Per outbound call: compare `fp` with the inbound fingerprint of the current task; equal, and the receiver is not in the token's `aud` (or `aud` is unknown), means `forwarded`, while an inbound token presented to the party named in its audience is used as intended and is not forwarding. Then check whether it came from `exchange`/`record_exchange` or carries a JWT `act` claim (`exchanged`), then a `cs.credential(kind="own")` registration (`own`), else `unknown`. `shared` is derived on the server only. JWT decoding is `base64url` plus `json`, no signature check, and only `scope`/`scp`, `aud`, `act`, `exp` survive; `sub` feeds `principal_ref` at the root and is then dropped. The credential string is held only for the HMAC call and never stored in the SDK's queue.
+Implements [context-propagation §6 and §7](../architecture/context-propagation.md#6-describing-a-credential). Per outbound call: compare `fp` with the inbound fingerprint of the current task; equal, and the receiver is not in the token's `aud` (or `aud` is unknown), means `forwarded`, while an inbound token presented to the party named in its audience is used as intended and is not forwarding. Then check whether it came from `exchange`/`record_exchange` or carries a JWT `act` claim (`exchanged`), then a `cs.credential(kind="own")` registration (`own`), else `unknown`. `shared` is derived on the server only. JWT decoding is `base64url` plus `json`, no signature check, and only `scope`/`scp`, `aud`, `act`, `exp` survive; `sub` feeds `principal_ref` at the root and is then dropped. The credential string is hashed (SHA-256) when first seen and then dropped; events in the queue carry a placeholder that the exporter replaces with `HMAC-SHA256(salt, digest)` when it sends the batch ([context-propagation §6](../architecture/context-propagation.md#6-describing-a-credential)).
 
 ### 6.4 Exporter
 
@@ -243,6 +243,7 @@ Implements [context-propagation §6 and §7](../architecture/context-propagation
 | Retry | Exponential backoff with full jitter on network errors, 429 and 5xx (honour `Retry-After`); base 0.5 s, cap 30 s, at most 6 attempts per batch (Proposed); no retry on 400 and 401. 403 on individual events is logged once per reason |
 | Overflow | Drop oldest, increment a counter; the counter is sent as header `X-ChainSight-Dropped` on the next request and reset on 2xx |
 | Shutdown | `atexit` flush with a 2 s ceiling (Proposed) |
+| Lost batches | A batch that is refused (400, 401, 403, 413), still failing after the last retry, or an event over 16 KB, adds its events to the dropped counter, so the server records the loss as a telemetry gap |
 | Delivery | At-least-once; ingest dedupes on `(project_id, event_id)` |
 
 ### 6.5 Fail-open guarantees
@@ -253,7 +254,7 @@ Implements [context-propagation §6 and §7](../architecture/context-propagation
 | Strict mode for tests | `CHAINSIGHT_STRICT=1` re-raises SDK-internal errors; off by default (Proposed) |
 | User exceptions pass through | `with cs.step(...)` records the failure and re-raises the original exception object |
 | No blocking I/O on the hot path | Hot path only appends to the queue; the config fetch and flushes run off-path |
-| Timeouts | Connect 2 s, total 5 s per request (Proposed). If the config fetch (salt) fails, the SDK retries with backoff and meanwhile sends credential fields as `fp: null`, `kind: unknown` (Proposed); it never sends an unkeyed hash |
+| Timeouts | Connect 2 s, total 5 s per request (Proposed). If the config fetch (salt) fails, the SDK retries with backoff (capped at 60 s) and keeps events queued until the salt arrives: the server requires `fp`, so nothing is sent without one, and the bounded queue drops the oldest if the wait is long. It never sends an unkeyed hash |
 | ChainSight down | Queue fills, oldest dropped, user code unaffected (chaos test, §10) |
 | Disabled | `CHAINSIGHT_DISABLED=1` makes every call a no-op and installs no interceptors |
 
@@ -263,8 +264,8 @@ Implements [context-propagation §6 and §7](../architecture/context-propagation
 |---|---|
 | No payload capture | The SDK has no code path that reads request or response bodies, message parts, prompts, tool arguments or results |
 | Allow-listed event builders | Events are built from typed dataclasses with a fixed field list; there is no `extra` or `**kwargs` passthrough. Server also rejects unknown fields ([domain-model §7](../architecture/domain-model.md#7-invariants), invariant 4) |
-| Bounded free text | `label` and `alias` capped at 64 characters; `reason_code` must match `^[a-z0-9_]{1,40}$`; `resource_ref` capped at 128 characters (Proposed) and documented as an identifier, never content |
-| Credential handling | Held in memory only to compute the HMAC; `repr` of a `cs.credential` handle is `fp_…`, never the value |
+| Bounded free text | `label` capped at 80 and `alias` at 64 characters, control characters removed; `reason_code` must match `^[a-z0-9_]{1,64}$`; `resource_ref` capped at 128 characters and dropped when invalid (limits as the server enforces them, ingest-api §8) and documented as an identifier, never content |
+| Credential handling | Hashed when first seen, then dropped; `repr` of a `cs.credential` handle is `Credential(<redacted>)`, never the value (the keyed `fp` is not known before the salt arrives) |
 | Alias warning | `start_run(alias=...)` logs a warning if the value looks like an email |
 | Digest only | `cst.effect` computes `sha256` locally; the record dict is not retained |
 
