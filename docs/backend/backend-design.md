@@ -464,7 +464,7 @@ Metric names (**Proposed**):
 | `CHAINSIGHT_PUBLIC_INGEST_URL` | required | Returned as `SetupStatus.ingest_url` |
 | `CHAINSIGHT_ALLOWED_ORIGINS` | required | Comma-separated origins for the CSRF check |
 | `CHAINSIGHT_COOKIE_SECURE` | `true` | |
-| `CHAINSIGHT_TRUSTED_PROXY_IPS` | empty | Comma-separated peer IPs (the BFF) whose `X-Forwarded-For` gives the client IP for login throttling (**Proposed**). Without it every login seen through the BFF shares one IP, so five failures anywhere would block all sign-ins for 15 minutes |
+| `CHAINSIGHT_TRUSTED_PROXY_IPS` | empty | Comma-separated peer IPs or CIDR ranges (the BFF; a range covers a container network whose addresses change between starts; a bad entry stops startup) whose `X-Forwarded-For` gives the client IP for login throttling (**Proposed**). Without it every login seen through the BFF shares one IP, so five failures anywhere would block all sign-ins for 15 minutes |
 | `CHAINSIGHT_SESSION_IDLE_TTL_S` | `43200` | |
 | `CHAINSIGHT_SESSION_ABSOLUTE_TTL_S` | `604800` | |
 | `CHAINSIGHT_KEY_CACHE_TTL_S` | `10` | |
