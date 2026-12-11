@@ -22,8 +22,8 @@ def make():
     made: list[Exporter] = []
 
     def _make(fake: FakeIngest, **overrides) -> Exporter:
-        cfg = replace(config.load(api_key="csk_agent_x", ingest_url="http://ingest"), flush_interval_s=0.05,
-                      **overrides)  # fmt: skip
+        cfg = replace(config.load(api_key="csk_agent_x", ingest_url="http://ingest"),
+                      **{"flush_interval_s": 0.05, **overrides})  # fmt: skip
         exp = Exporter(cfg, "test", transport=fake.transport(), sleep=lambda s: sleeps.append(s))
         made.append(exp)
         return exp
@@ -73,12 +73,13 @@ def test_events_wait_until_the_salt_arrives(make):
 
 def test_batches_hold_at_most_500_events(make):
     fake = FakeIngest()
-    exp = make(fake, flush_batch=500)
+    exp = make(fake, flush_batch=500, flush_interval_s=60)  # only a full batch wakes the worker early
     em = Emitter("agent", "a", exp)
     for _ in range(1200):
         run_started(em)
     assert exp.flush(5)
-    assert [len(b) for b in fake.batches] == [500, 500, 200]
+    # The worker may send while events are still arriving, so the later split varies; the cap and order do not.
+    assert len(fake.batches[0]) == 500 and max(len(b) for b in fake.batches) == 500
     assert [e["seq"] for e in fake.events] == list(range(1, 1201))
 
 
