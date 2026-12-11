@@ -67,6 +67,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      # Route types (PageProps, LayoutProps) are generated, not committed.
+      - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npx playwright install --with-deps chromium
       # Builds the app (next build) and runs the mock-mode journeys against it.
