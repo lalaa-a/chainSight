@@ -94,7 +94,7 @@ async def test_hop_and_step_detail(client, db, settings, signed_in) -> None:
     step = (await client.get(f"{API}/runs/{ev.TRACE}/steps/{ev.STEP_REFUND}")).json()
     assert [i["attempt"] for i in step["invocations"]] == [1, 2]
     assert [a["attempt"] for a in step["agent_attempts"]] == [1, 2]
-    assert step["explanation"] == "Claimed done · Verified succeeded · Record changed (v7 → v8)"
+    assert step["explanation"] == "Claimed done, verified done, record changed (v7 → v8)."
     assert [c["subject"] for c in step["claims"]] == ["step"]
 
 
@@ -233,3 +233,23 @@ async def test_a_hex_looking_word_with_capitals_searches_labels(client, db, sign
     assert [r["trace_id"] for r in (await client.get(f"{API}/runs", params={"q": "Dead"})).json()["items"]] == [
         "9" * 32
     ]
+
+
+@pytest.mark.parametrize(
+    ("claim", "reason", "outcome", "invs", "sentence"),
+    [
+        ("completed", None, "denied", [{"effect_kind": "none", "outcome": "denied"}],
+         "Claimed done, verified denied, record unchanged."),  # S1, ui-spec §7
+        ("indeterminate", "timeout", "unknown", [], "Agent unsure (timeout), no tool record, record state unknown."),
+        (None, None, "succeeded",
+         [{"effect_kind": "update", "outcome": "succeeded", "version_before": 5, "version_after": 6},
+          {"effect_kind": "update", "outcome": "succeeded", "version_before": 6, "version_after": 7}],
+         "No claim, verified done, record changed twice (v5 → v7)."),  # S4
+        ("running", None, "failed", [{"effect_kind": "none", "outcome": "failed"}],
+         "Still running, verified failed, record unchanged."),
+    ],
+)  # fmt: skip
+def test_explanation_follows_the_ui_spec_sentence(claim, reason, outcome, invs, sentence) -> None:
+    from chainsight_server.query.detail import explanation
+
+    assert explanation(claim, reason, outcome, invs) == sentence

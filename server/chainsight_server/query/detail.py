@@ -305,19 +305,27 @@ def hop_detail_of(loaded: Loaded, hop_id: str) -> HopDetail:
     )  # fmt: skip
 
 
-def explanation(claim: str | None, outcome: str, invs: list[Row]) -> str:
-    """e.g. "Claimed done · Verified denied · Record unchanged" (ui-spec §7)."""
-    said = {"completed": "Claimed done", "failed": "Claimed failed", "running": "Claimed running",
-            "indeterminate": "Claimed unsure"}.get(claim or "", "No claim")  # fmt: skip
-    verified = f"Verified {outcome}" if invs else "No tool record"
-    if not invs:
-        record = "Record unknown"
-    elif any(i["effect_kind"] != "none" and i["outcome"] == "succeeded" for i in invs):
-        vb, va = invs[0]["version_before"], invs[-1]["version_after"]
-        record = f"Record changed (v{vb} → v{va})" if vb is not None and va is not None else "Record changed"
+def explanation(claim: str | None, reason: str | None, outcome: str, invs: list[Row]) -> str:
+    """One sentence, `<claim>, <tool>, <record>.` (ui-spec §7 copy pattern; commas so it reads as a sentence).
+
+    e.g. "Claimed done, verified denied, record unchanged."
+    """
+    unsure = f"Agent unsure ({reason})" if reason else "Agent unsure"
+    said = {"completed": "Claimed done", "failed": "Claimed failed", "running": "Still running",
+            "indeterminate": unsure}.get(claim or "", "No claim")  # fmt: skip
+    tool = {"succeeded": "verified done", "denied": "verified denied", "failed": "verified failed"}.get(
+        outcome, "no tool record"
+    )
+    committed = [i for i in invs if i["effect_kind"] != "none" and i["outcome"] == "succeeded"]
+    if outcome == "unknown":
+        record = "record state unknown"
+    elif not committed:
+        record = "record unchanged"
     else:
-        record = "Record unchanged"
-    return " · ".join((said, verified, record))
+        times = {1: "", 2: " twice"}.get(len(committed), f" {len(committed)} times")
+        vb, va = committed[0]["version_before"], committed[-1]["version_after"]
+        record = f"record changed{times}" + (f" (v{vb} → v{va})" if vb is not None and va is not None else "")
+    return f"{said}, {tool}, {record}."
 
 
 async def step_detail(conn: AsyncConnection, project_id: uuid.UUID, trace_id: str, step_id: str) -> StepDetail | None:
@@ -333,9 +341,11 @@ def step_detail_of(loaded: Loaded, step_id: str) -> StepDetail:
     attempts = [AgentAttempt(attempt=a["attempt"], started_at=a["started_at"], credential=credential(a["credential"]),
                              result=a["result"])
                 for a in _json(s["agent_attempts"]) if a.get("started_at") and a.get("result")]  # fmt: skip
+    claims = [claim_model(c) for c in loaded.claims if c["subject_type"] == "step" and c["subject_id"] == step_id]
+    reason = next((c.reason_code for c in reversed(claims) if c.status == s["claim"]), None)
     return StepDetail(
         **step_summary(loaded, s).model_dump(),
-        claims=[claim_model(c) for c in loaded.claims if c["subject_type"] == "step" and c["subject_id"] == step_id],
+        claims=claims,
         agent_attempts=attempts,
         invocations=[Invocation(
             invocation_id=i["invocation_id"], attempt=i["attempt"], received_at=iso(i["received_at"]) or "",
@@ -349,5 +359,5 @@ def step_detail_of(loaded: Loaded, step_id: str) -> StepDetail:
                                     digest_after=i["digest_after"]),
             idempotency=Idempotency(key_hash=i["idempotency_key_hash"], replayed=i["idempotency_replayed"]),
             event_id=str(i["event_id"])) for i in invs],
-        explanation=explanation(s["claim"], s["outcome"], invs),
+        explanation=explanation(s["claim"], reason, s["outcome"], invs),
     )  # fmt: skip
