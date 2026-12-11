@@ -20,10 +20,11 @@ from ...query.models import (
     RunDetail,
     RunsPage,
     RunStatus,
+    StatusCounts,
     StepDetail,
 )
 from ...query.permissions import Window, permissions_report
-from ...query.runs import STATUSES, BadCursor, iso, list_runs
+from ...query.runs import BadCursor, iso, list_runs
 from ..deps import ProjectAccess, current_user, project_access
 
 router = APIRouter(prefix="/api/v1", tags=["query"])
@@ -49,9 +50,9 @@ async def project_summaries(request: Request, user: User, slug: str | None = Non
                                               "since": datetime.now(UTC) - timedelta(days=7)})  # fmt: skip
         for r in rows:
             p = out.setdefault(r.slug, ProjectSummary(slug=r.slug, name=r.name, created_at=iso(r.created_at) or "",
-                                                      runs_7d=0, status_counts=dict.fromkeys(STATUSES, 0)))  # fmt: skip
+                                                      runs_7d=0, status_counts=StatusCounts.zero()))  # fmt: skip
             if r.status is not None:
-                p.status_counts[r.status] = r.n
+                setattr(p.status_counts, r.status, r.n)
                 p.runs_7d += r.n
     return list(out.values())
 

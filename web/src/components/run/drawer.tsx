@@ -46,14 +46,18 @@ export function Drawer({
       }}
     >
       <div className="relative min-h-full">
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute right-4 top-4 z-10 inline-flex size-9 items-center justify-center rounded-md text-ink-2 hover:bg-paper-2 hover:text-ink"
-        >
-          <IconX size={18} />
-          <span className="sr-only">Close</span>
-        </button>
+        <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-rule-2 bg-paper/95 px-4 py-1.5 backdrop-blur">
+          <span className="text-[12.5px] font-semibold text-ink-3">Details</span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close details"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-semibold text-ink-2 hover:bg-paper-2 hover:text-ink"
+          >
+            <IconX size={18} />
+            Close
+          </button>
+        </div>
         {children}
       </div>
     </dialog>

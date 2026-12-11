@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { Skeleton } from "@/components/page";
+import { ProjectShell } from "@/components/shell/project-shell";
 import { Sidebar, SidebarFrame } from "@/components/shell/sidebar";
 import { TopBar, TopBarFrame } from "@/components/shell/top-bar";
 import { sampleParams } from "@/lib/api/client";
@@ -10,7 +11,7 @@ export async function generateStaticParams() {
 
 export default function ProjectLayout({ children, params }: LayoutProps<"/p/[project]">) {
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[236px_minmax(0,1fr)]">
+    <ProjectShell>
       <a href="#main" className="skip-link">
         Skip to content
       </a>
@@ -24,7 +25,7 @@ export default function ProjectLayout({ children, params }: LayoutProps<"/p/[pro
       >
         <Sidebar params={params} />
       </Suspense>
-      <div className="min-w-0">
+      <div className="project-content min-w-0">
         <Suspense fallback={<TopBarFrame />}>
           <TopBar params={params} />
         </Suspense>
@@ -32,6 +33,6 @@ export default function ProjectLayout({ children, params }: LayoutProps<"/p/[pro
           {children}
         </main>
       </div>
-    </div>
+    </ProjectShell>
   );
 }

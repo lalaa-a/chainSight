@@ -11,10 +11,19 @@ from typing import Any, Literal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from .models import FindingCounts, FlaggedHop, Principal, RunsPage, RunSummary, StepCounts, TopFinding
+from .models import (
+    FindingCounts,
+    FlaggedHop,
+    Principal,
+    RunListItem,
+    RunsPage,
+    RunSummary,
+    StatusCounts,
+    StepCounts,
+    TopFinding,
+)
 from .order import causal_order
 
-STATUSES = ("running", "failed", "unverified", "flagged", "verified")
 Sort = Literal["attention", "newest"]
 _HEX = re.compile(r"^[0-9a-f]{4,32}$")
 
@@ -96,10 +105,10 @@ async def list_runs(
     limit: int = 50,
 ) -> RunsPage:
     where, params = _filters(project_id, finding, agent, q)
-    counts = dict.fromkeys(STATUSES, 0)
+    counts = StatusCounts.zero()
     for r in await conn.execute(text(f"SELECT r.status, count(*) AS n FROM runs r WHERE {where} GROUP BY r.status"),
                                 params):  # fmt: skip
-        counts[r.status] = r.n
+        setattr(counts, r.status, r.n)
     page_where = [where]
     if status:
         page_where.append("r.status = :status")
@@ -125,9 +134,34 @@ async def list_runs(
     ))  # fmt: skip
     more = len(rows) > limit
     rows = rows[:limit]
-    flagged = await flagged_hops(conn, project_id, [r.trace_id for r in rows])
-    return RunsPage(items=[run_summary(r, flagged.get(r.trace_id)) for r in rows], counts=counts,
-                    next_cursor=encode_cursor(sort, rows[-1]) if more else None)  # fmt: skip
+    trace_ids = [r.trace_id for r in rows]
+    flagged = await flagged_hops(conn, project_id, trace_ids)
+    findings = await list_run_findings(conn, project_id, trace_ids)
+    items = [
+        RunListItem(**run_summary(r, flagged.get(r.trace_id)).model_dump(), finding_items=findings.get(r.trace_id, []))
+        for r in rows
+    ]
+    return RunsPage(items=items, counts=counts, next_cursor=encode_cursor(sort, rows[-1]) if more else None)
+
+
+_LIST_FINDINGS = text("""
+SELECT trace_id, code, severity, title
+FROM findings
+WHERE project_id = :p AND scope = 'run' AND trace_id = ANY(CAST(:traces AS text[]))
+ORDER BY finding_row_id
+""")
+
+
+async def list_run_findings(
+    conn: AsyncConnection, project_id: uuid.UUID, trace_ids: list[str]
+) -> dict[str, list[TopFinding]]:
+    by_trace: dict[str, list[TopFinding]] = {}
+    if trace_ids:
+        for row in await conn.execute(_LIST_FINDINGS, {"p": project_id, "traces": trace_ids}):
+            by_trace.setdefault(row.trace_id, []).append(
+                TopFinding(code=row.code, severity=row.severity, title=row.title)
+            )
+    return by_trace
 
 
 _FLAGGED = text("""

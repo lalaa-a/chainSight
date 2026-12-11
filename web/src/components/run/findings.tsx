@@ -5,17 +5,29 @@ import { SeverityBadge } from "../marks";
 import { DrawerLink } from "./drawer-link";
 
 /** One finding: what the rule saw, why it matters, and what to change. */
-export function FindingCard({ finding: f, compact = false }: { finding: Finding; compact?: boolean }) {
-  const subjectLink =
-    f.subject.type === "hop" || f.subject.type === "step" ? (
-      <DrawerLink
-        kind={f.subject.type}
-        id={f.subject.id}
-        className="rounded text-[13px] font-semibold text-link hover:underline"
-      >
-        {f.subject.type === "hop" ? "Show the hop" : "Show the step"}
-      </DrawerLink>
-    ) : null;
+export function FindingCard({
+  finding: f,
+  compact = false,
+  hopId,
+}: {
+  finding: Finding;
+  compact?: boolean;
+  /** Enclosing hop of a step subject; findings open the hop when it exists. */
+  hopId?: string | null;
+}) {
+  const target =
+    f.subject.type === "hop"
+      ? { kind: "hop" as const, id: f.subject.id, label: "View hop details" }
+      : f.subject.type === "step" && hopId
+        ? { kind: "hop" as const, id: hopId, label: "View hop details" }
+        : f.subject.type === "step"
+          ? { kind: "step" as const, id: f.subject.id, label: "View step details" }
+          : null;
+  const subjectLink = target ? (
+    <DrawerLink kind={target.kind} id={target.id} className="rounded text-[13px] font-semibold text-link hover:underline">
+      {target.label}
+    </DrawerLink>
+  ) : null;
 
   return (
     <article className={cx("rounded-xl border border-rule bg-paper", compact ? "p-3" : "p-4")}>
@@ -53,11 +65,25 @@ export function FindingCard({ finding: f, compact = false }: { finding: Finding;
   );
 }
 
-export function FindingList({ findings, compact = false }: { findings: Finding[]; compact?: boolean }) {
+export function FindingList({
+  findings,
+  compact = false,
+  hopByStep,
+}: {
+  findings: Finding[];
+  compact?: boolean;
+  /** step id -> enclosing hop id, so step findings can open the hop instead. */
+  hopByStep?: Record<string, string | null>;
+}) {
   return (
     <div className="space-y-3">
       {findings.map((f) => (
-        <FindingCard key={f.finding_id} finding={f} compact={compact} />
+        <FindingCard
+          key={f.finding_id}
+          finding={f}
+          compact={compact}
+          hopId={f.subject.type === "step" ? hopByStep?.[f.subject.id] : null}
+        />
       ))}
     </div>
   );

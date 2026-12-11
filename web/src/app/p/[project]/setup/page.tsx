@@ -72,7 +72,7 @@ function Check({ ok, children }: { ok: boolean; children: ReactNode }) {
       ) : (
         <IconAlert size={16} className="mt-0.5 shrink-0 text-warn" />
       )}
-      <span className="sr-only">{ok ? "OK: " : "Needs attention: "}</span>
+      <span className="sr-only">{ok ? "OK: " : "Needs Attention: "}</span>
       <div className="min-w-0 text-ink">{children}</div>
     </li>
   );

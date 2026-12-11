@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Sign in" };
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <div className="min-h-dvh">
-      <header className="flex items-center gap-3 border-b border-rule px-4 py-3 sm:px-6">
+      <header className="app-header flex items-center gap-2 border-b border-rule">
         <span className="flex items-center gap-2 text-[15px] font-bold tracking-tight text-ink">
           <Logo className="text-lane" />
           ChainSight

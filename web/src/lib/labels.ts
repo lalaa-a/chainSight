@@ -3,12 +3,12 @@ import type {
   ClaimStatus,
   CredentialKind,
   EffectKind,
-  FindingCode,
   RunStatus,
   Severity,
   StepOutcome,
   Verdict,
 } from "@/lib/api/types";
+import { FINDING_TYPES, type FindingCode } from "./findings";
 
 export const RUN_STATUSES: RunStatus[] = ["failed", "unverified", "flagged", "running", "verified"];
 
@@ -51,18 +51,9 @@ export const EFFECT_LABEL: Record<EffectKind, string> = {
 
 export const SEVERITY_LABEL: Record<Severity, string> = { high: "High", medium: "Medium", low: "Low" };
 
-export const FINDING_LABEL: Record<FindingCode, string> = {
-  authority_lost: "Authority lost",
-  credential_forwarded: "Credential forwarded",
-  credential_shared: "Credential shared",
-  excess_privilege: "Excess privilege",
-  claim_contradicted: "Claim contradicted",
-  claim_unverified: "Claim unverified",
-  duplicate_effect: "Duplicate effect",
-  outcome_unknown: "Outcome unknown",
-};
-
-export const FINDING_CODES = Object.keys(FINDING_LABEL) as FindingCode[];
+export const FINDING_LABEL = Object.fromEntries(
+  Object.entries(FINDING_TYPES).map(([code, { label }]) => [code, label]),
+) as Record<FindingCode, string>;
 
 export const CREDENTIAL_MEANING: Record<CredentialKind, string> = {
   own: "The agent's own credential, unrelated to the one it received",

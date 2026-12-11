@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { AgentPermissions, PermissionsReport } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { day, time } from "@/lib/format";
+import { dateTime } from "@/lib/format";
 import { FINDING_LABEL } from "@/lib/labels";
 import { isSensitive } from "@/lib/scopes";
 import { CopyButton } from "../copy-button";
@@ -60,7 +60,9 @@ export function PermissionsMatrix({ report, patterns }: { report: PermissionsRep
                   {s}
                   {isSensitive(s, patterns) && (
                     <>
-                      <IconLock size={11} className="text-ink-3" />
+                      <span title="Sensitive scope" className="inline-flex">
+                        <IconLock size={11} className="text-ink-3" />
+                      </span>
                       <span className="sr-only">(sensitive)</span>
                     </>
                   )}
@@ -132,10 +134,7 @@ export function AgentCard({ agent: a, project, patterns }: { agent: AgentPermiss
           ) : (
             <>{a.runs_observed} runs observed</>
           )}
-          , last seen{" "}
-          <time dateTime={a.last_seen}>
-            {day(a.last_seen)} {time(a.last_seen, false)} UTC
-          </time>
+          , last seen <time dateTime={a.last_seen}>{dateTime(a.last_seen)}</time>
         </p>
       </div>
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5">

@@ -1,5 +1,6 @@
-import type { FindingCode, RunsQuery, RunStatus } from "@/lib/api/types";
-import { FINDING_CODES, RUN_STATUSES } from "./labels";
+import type { RunsQuery, RunStatus } from "@/lib/api/types";
+import { isFindingCode } from "./findings";
+import { RUN_STATUSES } from "./labels";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -12,7 +13,7 @@ export function parseRunsQuery(sp: SearchParams): RunsQuery {
   const q = one(sp.q)?.trim();
   return {
     status: RUN_STATUSES.includes(status as RunStatus) ? (status as RunStatus) : undefined,
-    finding: FINDING_CODES.includes(finding as FindingCode) ? (finding as FindingCode) : undefined,
+    finding: isFindingCode(finding) ? finding : undefined,
     q: q || undefined,
     sort: one(sp.sort) === "newest" ? "newest" : "attention",
   };

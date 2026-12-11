@@ -243,8 +243,10 @@ export function ScopeChip({
       {scope}
       {sensitive && (
         <>
-          <IconLock size={11} className="ml-0.5 text-ink-3" />
-          <span className="sr-only"> (sensitive)</span>
+          <span title="Sensitive scope" className="ml-0.5 inline-flex">
+            <IconLock size={11} className="text-ink-3" />
+          </span>
+          <span className="sr-only"> (sensitive scope)</span>
         </>
       )}
     </span>

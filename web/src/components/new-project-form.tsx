@@ -22,7 +22,7 @@ export function NewProjectForm() {
   const [slugEdited, setSlugEdited] = useState(false);
 
   return (
-    <form action={action} className="grid max-w-2xl gap-3 rounded-xl border border-rule bg-paper p-5 sm:grid-cols-2">
+    <form action={action} className="grid w-full gap-4 rounded-xl border border-rule bg-paper p-5 sm:grid-cols-2">
       <label className="text-[13px] font-semibold text-ink">
         Name
         <input

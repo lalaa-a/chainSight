@@ -2,7 +2,7 @@
 
 import math
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,7 +23,7 @@ class LoginBody(BaseModel):
 
 class Membership(BaseModel):
     project: str
-    role: str
+    role: Literal["owner", "member"]  # memberships.role CHECK constraint
 
 
 class Me(BaseModel):
