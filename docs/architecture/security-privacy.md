@@ -121,7 +121,7 @@ The per-project `fingerprint_salt` is generated server-side (CSPRNG, 32 bytes), 
 
 ## 9. Self-hosting
 
-Self-hosting keeps all data in the operator's Postgres. Operator responsibilities: TLS termination, secret generation (`CHAINSIGHT_SECRET_KEY`, DB password, optional salt-encryption key), backups, upgrades, network exposure (Postgres is not published; only `web` and `api` are). See [deployment.md](deployment.md).
+Self-hosting keeps all data in the operator's Postgres. Operator responsibilities: TLS termination, secret generation (DB password, bootstrap admin password, optional salt-encryption key), backups, upgrades, network exposure (Postgres is not published; only `web` and `api` are). See [deployment.md](deployment.md).
 
 ## 10. Relation to external guidance
 

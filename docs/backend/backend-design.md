@@ -42,7 +42,7 @@ server/
 | `verdicts` | `findings.graph` (types), standard library | `db`, `projections`, `api` |
 | `db` | `settings` | every other package |
 | `auth` | `db`, `settings` | `api`, `ingest`, `projections` |
-| `projections` | `db`, `verdicts` (provisional verdicts) | `api`, `jobs`, `query` |
+| `projections` | `db`, `verdicts` (provisional verdicts), `ingest.schemas` (event types only) | `api`, `jobs`, `query` |
 | `ingest` | `db`, `projections`, `jobs.queue` (enqueue only), `settings` | `api`, `query` |
 | `query` | `db`, `verdicts`, `findings.graph` (types) | `api`, `ingest`, `projections` |
 | `jobs` | `db`, `projections`, `verdicts`, `findings`, `query` (permissions aggregation helpers only) | `api` |
@@ -124,15 +124,31 @@ The projector turns each newly inserted event into row changes. Its rules:
 
 | Event | Rows created or updated |
 |---|---|
-| any event with a `trace_id` | Upsert `runs` stub `(project_id, trace_id)` with `state = 'open'`, `status = 'running'` if new; set `last_ingest_at = now()`; `started_at = least(started_at, occurred_at)`; upsert `agents` (`first_seen`, `last_seen`) for agent emitters and `tools` for tool emitters |
+| any event with a `trace_id` | Upsert `runs` stub `(project_id, trace_id)` with `state = 'open'`, `status = 'running'` if new; set `last_ingest_at = now()`; `started_at = least(started_at, occurred_at)`; upsert `agents` (`first_seen`, `last_seen`, at server receive time) for agent emitters and `tools` for tool emitters; `ended_at = greatest(ended_at, occurred_at)` (shown by the query layer only once settled); a settled run is re-opened (`state = 'open'`, `status = 'running'`, `settled_at = NULL`) |
 | `run.started` | `runs`: `principal_ref`, `principal_alias`, `entry_operation`, `label` (else `entry_operation`), `root_agent = emitter.name`, `root_span_id = span_id`, `root_credential = inbound_credential`, `has_run_started = true` |
 | `hop.sent` | Upsert `hops` by `hop_id = span_id`: `parent_span_id`, `from_agent = emitter.name`, `to_agent`, `chain`, `protocol`, `sent_at`, `a2a_message_id`, `a2a_context_id`, `held_scopes`, `requested_scopes`, `delegated_scopes`, `outbound_credential`, `sent_seq`, `sent_instance`; then refresh derived fields (below) |
-| `hop.received` | Upsert `hops` by `hop_id = span_id`: `received_at`, `to_agent = emitter.name`, `from_agent`, `chain`, `context`, `a2a_task_id`, `a2a_context_id`, `inbound_credential`. If a stub existed, only the callee-side columns are written. `context = missing`: the run is an orphan (`runs.orphan = true`, `root_agent = emitter.name`), the hop row is created with `from_agent = 'unknown'` (**Proposed**, keeps `HopSummary.from_agent` a string and lets `context_missing_calls` be a count of hop rows) |
+| `hop.received` | Upsert `hops` by `hop_id = span_id`: `received_at`, `to_agent = emitter.name`, `from_agent`, `chain`, `context`, `a2a_task_id`, `a2a_context_id`, `inbound_credential`. If a stub existed, only the callee-side columns are written. `context = missing`: the run is an orphan (`runs.orphan = true`; without `run.started`, `root_agent` is the callee of the earliest such hop by `received_at`, ties by `hop_id`), the hop row is created with `from_agent = 'unknown'` (**Proposed**, keeps `HopSummary.from_agent` a string and lets `context_missing_calls` be a count of hop rows) |
 | `credential.exchanged` | With `hop_id`: set `hops.exchange` JSONB `{method, audience, subject_fp, requested_scopes, granted_scopes, result_fp, at}`. Without `hop_id`: stored only in `raw_events`; the settle job links it to the hop whose outbound `credential.fp` equals `result_fp` and whose `from_agent` equals the emitter, an exact match, not a heuristic (**Proposed**) |
 | `step.started` | Upsert `steps` by `step_id = span_id`: `hop_id = parent_span_id`, `agent = emitter.name`, `tool`, `operation`, `resource_ref`, `started_at` (min), `started_seq`, `started_instance`, `outbound_credential` (attempt 1), `agent_seen = true`; merge attempt into `agent_attempts` (`attempt`, `started_at`, `credential`); `attempts = max(attempts, attempt)`; `required_scopes` from the tool's manifest if known |
-| `step.finished` | Merge `{result, http_status, duration_ms}` into `agent_attempts[attempt]`; create a stub step if absent (without `tool`/`operation` the stub stays hidden from queries until `step.started` or `tool.report` fills them; **Proposed**) |
+| `step.finished` | Merge `{result, http_status, duration_ms}` into `agent_attempts[attempt]`; set `hop_id = parent_span_id` if unset and `agent = emitter.name` unless `step.started` was seen; create a stub step if absent (without `tool`/`operation` the stub stays hidden from queries until `step.started` or `tool.report` fills them; **Proposed**) |
 | `claim.reported` | Insert `claims` (one row per event; claims are never updated). Then update the subject's latest claim: `run` → `runs.root_claim`; `hop` → `hops.claim` (stub if needed); `step` → `steps.claim`. "Latest" is the highest `seq` among claims from the same `emitter.instance_id`, else the latest `occurred_at`, ties by `event_id` |
 | `tool.report` | Insert `invocations` (decision, outcome, credential, context, caller, timing, idempotency) and `evidence` (effect). If `trace_id` is null: stop here (unlinked; no run, no step). Otherwise upsert `steps` by `step_id`: `tool`, `operation`, `agent = caller.agent` if not already set by an agent event, `required_scopes = decision.required_scopes` (the tool's own report wins over the manifest), `attempts = max(attempts, attempt)`; recompute `outcome` and `effect` |
+
+`steps.hop_id` is always the step event's `parent_span_id`: a hop id, or the run's root span for a call the root agent makes itself. The query layer treats a `hop_id` with no hop row as root level.
+
+Where two events can set one field, the more authoritative one wins whatever the order:
+
+| Field | Wins |
+|---|---|
+| hop `from_agent`, `chain`, `parent_span_id` | `hop.sent` |
+| hop `to_agent` | `hop.received` |
+| hop `a2a_context_id` | `hop.received` (the callee's server-assigned id), else `hop.sent` |
+| step `agent` | `step.started`, then `step.finished`, then `tool.report` `caller.agent` |
+| step `tool`, `operation` | `step.started`, else `tool.report` |
+| step `started_at`, `outbound_credential`, `resource_ref`, `idempotency_key_hash` | the lowest attempt |
+| one `(tool, invocation_id)` reported under two event ids | the first stored (a tool reports each invocation once); a step known only from a skipped copy keeps `tool = NULL` (hidden) |
+
+Single-writer fields (`hops.exchange`, the caller and callee sides of a hop, the `run.started` columns) assume an SDK re-sends an event with its original `event_id`; an event re-emitted under a new id overwrites them in arrival order (**Open**). Each batch loads and rewrites its whole run under the run lock, so very long runs cost more per batch (**Open**, measure against §16).
 
 ### Out-of-order cases
 
@@ -155,7 +171,7 @@ Recomputed by `refresh_hop(hop)` after any change to a hop's inputs, and for the
 | `removed_scopes` | `held_scopes − delegated_scopes` (set difference, sorted); `NULL` while either side is unknown |
 | `added_scopes` | `delegated_scopes − held_scopes` |
 | `authority_changed` | `removed_scopes ≠ ∅` or `added_scopes ≠ ∅` or the outbound credential `kind` differs from the caller's inbound credential `kind` (the caller's inbound credential is the parent hop's `inbound_credential`, or `runs.root_credential` for a root hop). Unknown inbound kind does not by itself count as a change |
-| Credential `kind` check | If `outbound_credential.fp` equals the caller's inbound `fp`, the stored kind is set to `forwarded` (server confirms or corrects the SDK). The SDK-reported value stays in `raw_events` |
+| Credential `kind` check | If `outbound_credential.fp` equals the caller's inbound `fp` **and** `to_agent` is not in that inbound token's `aud`, the stored kind is set to `forwarded` (server confirms or corrects the SDK; [domain-model §6](../architecture/domain-model.md)). The SDK-reported value is kept as `outbound_credential.reported_kind` so the check can be re-run when the caller's inbound credential arrives later |
 | `steps.outcome` | `succeeded` if any invocation succeeded, else the outcome of the invocation with the highest `(attempt, received_at)`, else `unknown` ([domain-model §4](../architecture/domain-model.md#4-step-verdict)) |
 | `steps.effect` | `effect.kind` of the latest succeeded invocation whose kind is not `none`; otherwise `none` |
 | `steps.verdict` (provisional) | `verdicts.step_verdict(claim, outcome, claimed_effects, effect)`; shown as provisional until the run settles |
@@ -178,7 +194,7 @@ stateDiagram-v2
 
 Debounced settle job:
 
-1. Every ingest batch upserts one queued `settle_run` job per touched run with `run_after = now() + settle_after_s` (`ON CONFLICT … DO UPDATE SET run_after = EXCLUDED.run_after` on the partial unique index of queued jobs).
+1. Every ingest batch upserts one queued `settle_run` job per touched run with `run_after = least(now() + settle_after_s, started_at + SETTLE_MAX_AGE_S)` (`ON CONFLICT … DO UPDATE SET run_after = EXCLUDED.run_after` on the partial unique index of queued jobs). The cap matters: without it a run that never goes quiet would push its job back forever and miss the 15-minute condition.
 2. The worker claims the job and locks the run row (`SELECT … FOR UPDATE`).
 3. It evaluates the conditions against `now()` and `last_ingest_at`:
 
@@ -188,8 +204,10 @@ Debounced settle job:
 | Quiet for 120 s (`SETTLE_QUIET_S`) | `last_ingest_at + 120 s` |
 | 15 min since `started_at` (`SETTLE_MAX_AGE_S`) | `started_at + 15 min` |
 
-4. If none holds yet, the job re-queues itself at the earliest eligible time (at least 1 s ahead) and exits.
-5. Otherwise it settles in one transaction: link unmatched exchanges; classify credential kinds (`forwarded`, `shared`); build the `RunGraph`; compute verdicts; `findings.evaluate`; compute status; replace findings; write summary columns; set `state = 'settled'`, `settled_at`. Then it upserts a project-level `aggregate_permissions` job for today (deduplicated).
+4. If none holds yet, the job re-queues itself at the earliest eligible time (at least 1 s ahead) and exits. Re-queueing this way does not count as an attempt.
+5. Otherwise it settles in one transaction: link unmatched exchanges; classify credential kinds (`forwarded`, `shared`); build the `RunGraph`; compute verdicts; `findings.evaluate`; compute status; replace findings; write summary columns; set `state = 'settled'`, `settled_at`. Then it upserts a project-level `aggregate_permissions` job for the UTC day the run started, due 2 min later (deduplicated per day, so a busy period's settles share one recompute).
+
+Run-level `shared`: an outbound credential of kind `own` (on a hop or a step) whose fingerprint two or more different agents of the run use as their own. Its kind becomes `shared` on every such hop and step.
 
 Findings are replaced atomically (delete run-scoped rows and insert the new set in one transaction) and keep their `finding_id`s because those are a pure function of the finding's subject and key.
 
@@ -200,10 +218,10 @@ All background work uses the `jobs` table ([database-schema §6](database-schema
 | Type | Trigger | Payload | Work |
 |---|---|---|---|
 | `settle_run` | Every ingest batch, per run (debounced) | `{trace_id}` | §5 |
-| `recompute_run` | Admin action, late finding fix, ruleset change | `{trace_id}` | Rebuild graph, verdicts, findings and status for an already settled run; no state change |
-| `aggregate_permissions` | Nightly per project; after settling today's runs (deduplicated) | `{day}` | Write `permission_usage_daily` and `agent_usage_daily` rows for `day` (UTC); then evaluate window-level F2 (`credential_shared`) and F3 (`excess_privilege`) over 30 days and replace project-level findings |
-| `purge_retention` | Nightly per project | `{}` | [database-schema §9](database-schema.md#9-retention-and-purge) |
-| `recompute_ruleset` | `ruleset_version` change at deploy, or sensitive/identity-scope settings change | `{ruleset_version}` | Enqueue `recompute_run` for every retained settled run (in batches) and re-run `aggregate_permissions` for the window |
+| `recompute_run` | Queued by `recompute_ruleset` (deduplicated per trace) | `{trace_id}` | Rebuild graph, verdicts, findings and status for an already settled run with the current rules and settings; `state` and `settled_at` stay, telemetry gaps are judged from `emitter_stats` buckets up to `settled_at` (a drop reported late for an earlier minute, or buckets already purged, can change that judgement). Also queues `aggregate_permissions` for the run's day, since derived kinds and scopes feed the aggregates. An open run is skipped (its settle uses the current rules) |
+| `aggregate_permissions` | After each settle, for the run's day (deduplicated per day, due 2 min later); and from the projector for a run's old day when a late event moves its `started_at` to an earlier UTC day | `{day}` | Replace the `permission_usage_daily` and `agent_usage_daily` rows for `day` (UTC) from that day's settled runs, under a per-day advisory lock. Window-level F2 (`credential_shared`) and F3 (`excess_privilege`) findings are not computed yet: no API reads project-level findings, and the report's columns already show the window's unused scopes (**Open**). Because every settle re-queues its day, no nightly run is needed for freshness. A day that starts before `now − retention_days` is skipped, so a day whose runs were purged is never rebuilt from the survivors. Each job rereads every settled run of its day; for very busy projects a per-run usage table that settles upsert into would replace this (**Open**) |
+| `purge_retention` | Daily per project, queued by the worker's hourly housekeeping (dedupe key: the UTC date) | `{}` | [database-schema §9](database-schema.md#9-retention-and-purge) |
+| `recompute_ruleset` | A settings `PATCH` that changes the set of `sensitive_scope_patterns` or `identity_scopes` (`{stale_only: false}`, every settled run); at worker start, for each project with settled runs whose `ruleset_version` is numerically older than the deployed one (`{stale_only: true}`, those runs only; a rollback recomputes nothing) | `{stale_only}` | Enqueue `recompute_run` for each matching settled run in one statement, due from 30 s later at 20 a second, so settles (due within seconds) are not starved. Settles read the project's rules `FOR SHARE`, so a settings `PATCH` waits for settles that read the old rules and none is missed |
 
 ### Queue mechanics
 
@@ -226,6 +244,9 @@ RETURNING *;
 | Failure | Handler exception: `last_error` stored (message only), `status = 'queued'`, `run_after = now() + backoff` where backoff is `min(30 s × 2^(attempts − 1), 15 min)` with ±20 % jitter (**Proposed**); at `max_attempts` (default 5) `status = 'dead'` and a metric/log alert |
 | Crash | A job `running` longer than `JOB_LEASE_S` (default 120) is re-queued by the claim loop (`status = 'running' AND locked_at < now() − lease`) |
 | Idempotency | Handlers are safe to run twice: they rebuild derived state from stored rows |
+| Lease ownership | `succeed`, `fail` and re-queue act only while the claim still holds the row (`status = 'running'`, same `locked_by` and `attempts`); a worker whose lease expired drops its result. A worker claims no more jobs than it can start at once, so a lease never runs out while a job waits for a slot |
+| Debounce vs backoff | An ingest batch moves a queued settle job later, never earlier than a failed job's backoff |
+| Re-queue with a queued twin | Only one queued job may exist per key, so a running job that must go back in the queue (failure, lease expiry, "run later") merges into a queued twin if one exists: the twin keeps the earlier `run_after` and the higher `attempts`, and the running row is deleted |
 | Dedupe | Partial unique index on `(project_id, type, dedupe_key) WHERE status = 'queued'` |
 | Concurrency | `WORKER_CONCURRENCY` asyncio tasks per worker (default 4); the run row lock serializes work on one run |
 
@@ -286,9 +307,7 @@ RULESET_VERSION = "1.0.0"
 
 def evaluate(
     run_graph: RunGraph,
-    manifests: Mapping[str, ToolManifest],
-    settings: FindingSettings,   # sensitive_scope_patterns, identity_scopes
-    history: History,            # cross-run facts; may be empty
+    rules: ProjectRules | None = None,   # identity_scopes, sensitive_scopes, declared_needs per agent
 ) -> list[Finding]: ...
 
 def evaluate_window(
@@ -300,10 +319,10 @@ def evaluate_window(
 
 | Input | Content |
 |---|---|
-| `RunGraph` | Frozen dataclasses: run, hops (with held/requested/delegated scopes, credentials, exchange, claims), steps (with verdict, outcome, claims), invocations, claims, `telemetry_gaps`. Built by the worker from rows (`jobs/graph_loader.py`); defined in `findings/graph.py` |
-| `manifests` | Tool name to operations (`required_scopes`, `effect`, `idempotent`); the fallback for required scopes when a tool report lacks them |
-| `settings` | `sensitive_scope_patterns`, `identity_scopes` from `ProjectSettings` |
-| `history` | `fingerprint_usage`: for `own` fingerprints, agents that used them in the window (lets a single-run evaluation report `credential_shared` consistently). Empty history is valid |
+| `RunGraph` | Frozen dataclasses: run, hops (with held/requested/delegated scopes, credentials, exchange, claims), steps (with verdict, outcome, claims), invocations, claims, `telemetry_gaps`. Built by the worker from rows (`jobs/graph_loader.py`); defined in `findings/graph.py`. `telemetry_gap` is true when an emitter of the run reported dropped events (`emitter_stats.dropped > 0`) between the run's start and settlement |
+| Manifests | Applied before the graph is built: each step's `required_scopes` is the tool's own report, else the manifest (`Step.required_scopes` is `R(s)`) |
+| `rules` | `sensitive_scope_patterns` and `identity_scopes` from `projects`, `declared_needs` from `agents` |
+| History | Not used by the run-level rules yet: cross-run `credential_shared` comes with the window job (WS2-13, `evaluate_window`) |
 
 Output rules: deterministic and sorted by severity (`high` first), then causal position, then `finding_id`. No clocks, randomness or I/O.
 
@@ -312,14 +331,16 @@ Stable `finding_id`: `"fnd_" + sha256("|".join([rule, code, subject.type, subjec
 | Code | `key` (**Proposed** where the canonical text says only "the scope or effect involved") |
 |---|---|
 | `authority_lost` | the scope `r` |
-| `credential_forwarded`, `credential_shared` | the fingerprint `fp` |
+| `credential_forwarded`, `credential_shared` | the fingerprint `fp`. `credential_shared` is emitted once per agent using the fingerprint (subject = that agent), so each agent's page shows it and ids stay unique |
 | `excess_privilege` | the unused scopes sorted and joined by a single space |
 | `claim_contradicted`, `claim_unverified` | step subject: the step's `operation`; hop subject: `tool + " " + operation + " " + (resource_ref or "")` of the claimed effect |
 | `duplicate_effect`, `outcome_unknown` | step subject: `operation` |
 
 For S1 this yields `fnd_d345d22f0208` (F1, hop `b7ad6b7169203331`, key `orders:write`) and `fnd_d71b434ab650` (F4, step `c8e41f0b6a7d2395`, key `orders.refund`). The sample id in findings-rules §3 is illustrative.
 
-`findings/summary.py` also exposes `summarize(findings, graph) -> str` (the one-sentence `RunDetail.summary`, [findings-rules §6](../architecture/findings-rules.md#6-ordering-and-presentation)), with one clause template per `FindingCode`; the worker stores the result on `runs.summary`. `verdicts/explain.py` builds `StepDetail.explanation`.
+`findings.summary(findings, status, steps_total) -> str` builds the one-sentence `RunDetail.summary` ([findings-rules §6](../architecture/findings-rules.md#6-ordering-and-presentation)) by joining the titles of the top two findings; the worker stores it on `runs.summary`. Per-code clause templates are a later polish (**Open**). `verdicts/explain.py` builds `StepDetail.explanation`.
+
+Rule details settled in code (**Proposed**): F1's broken-path case drops the hops after a `context = missing` hop from `P(s)`, but the "chain context was lost after {agent}" wording is not built yet (**Open**); F3 counts a step as allowed unless its outcome is `denied`, and `held(a)` is the credentials an agent received on hops plus the `own`/`shared` credentials it used; F4 matches a claimed effect without `resource_ref` on tool and operation alone. A credential with `scope_source = unknown` (opaque, scopes not known) is skipped by F1 and F3; the root agent's own use of the user credential is excluded from F3. `evaluate` keeps one finding per `finding_id` (the most severe), so a claim listing one effect twice cannot break the findings insert.
 
 Test strategy for this package: [testing-strategy](../plan/testing-strategy.md); the oracle is the S1–S7 table in findings-rules §7.
 
@@ -357,12 +378,13 @@ Order: `(attention_rank, severity_rank, started_at DESC, trace_id DESC)`, served
 Per [findings-rules §5 F3](../architecture/findings-rules.md#f3--more-access-than-needed--excess_privilege), per agent over the window:
 
 1. `aggregate_permissions` writes one `permission_usage_daily` row per `(agent, scope, day)` with `held_runs`, `used_runs`, `requested_runs`, from settled runs started that UTC day:
-   - held by agent `a` in a run: scopes of the credential `a` received (inbound credential of the hop whose `to_agent = a`; the root credential for the root agent);
-   - used: `required_scopes` of `a`'s steps whose tool decision was `allowed`, plus scopes `a` delegated that were exercised in a downstream allowed step;
-   - requested: `requested_scopes` on `a`'s outbound hops.
+   - held by agent `a` in a run: scopes of the credential `a` received (inbound credential of the hop whose `to_agent = a`);
+   - used: `required_scopes` of `a`'s steps the tool did not deny, plus scopes required by such steps below `a`'s outbound hops that `a` delegated. A step without a tool record counts, as in run-level F3, so an uninstrumented tool does not make scopes look unused;
+   - requested: `requested_scopes` on `a`'s outbound hops that a step below the hop required, whatever its outcome (a broad request no step needed is `unused`, per findings-rules F3);
+   - opaque credentials (`scope_source` unknown) add no held scopes. Held also includes credentials `a` used as its own (`own`, `shared`) on hops and steps. As in run-level F3, the user's credential the root agent holds is not counted: its scopes are the user's, not something the agent's owner can narrow (decided 2026-12-09).
 2. It writes `agent_usage_daily` with `runs_observed` and per-kind call counts (outbound credentials of hops from and steps by the agent).
 3. At request time the query layer sums the rows in the window, then computes per agent: `granted` = scopes with `held_runs > 0`; `used` = `used_runs > 0`; `requested_only` = `requested_runs > 0` and not used; `unused` = `granted − used − requested_only − identity_scopes`; `suggested` = `used ∪ requested_only ∪ declared_needs`; `sensitive_unused` = `unused` matching `sensitive_scope_patterns`; `confidence = "low"` when `runs_observed < 5`.
-4. Today's (incomplete) UTC day is aggregated live from settled runs and merged, so the report is current without waiting for the nightly job.
+4. The report reads only the daily tables, in one `REPEATABLE READ` snapshot. Today's row is current because each settle re-aggregates its run's day about 2 min later. The window is whole UTC days (today and the 6 or 29 before it); findings use the same start. `unused` treats a held `prefix:*` as used when a used or requested-only scope falls under it. Implementation: `findings/usage.py` (pure), `jobs/permissions.py`, `query/permissions.py`.
 
 Scope matching uses the findings rules (exact, or `prefix:*` wildcards, [findings-rules §4](../architecture/findings-rules.md#4-shared-definitions)); `fnmatch` is not used for scopes. Aggregates are kept for `max(retention_days, 35)` days so a 30-day window works when retention is shorter (**Proposed**; they contain no trace ids, see [database-schema §9](database-schema.md#9-retention-and-purge)).
 
@@ -411,7 +433,7 @@ Metric names (**Proposed**):
 | Format | `csk_agent_<32 base62>` or `csk_tool_<32 base62>`, generated with `secrets` (192 bits of entropy or more) |
 | Storage | `key_hash = SHA-256(full key)` (32 bytes) and `prefix` = the role prefix plus the first 8 characters of the secret (`csk_agent_7Hq2b9Xa`). A fast hash is appropriate because the secret is high-entropy random, not a password |
 | Lookup | Parse the prefix, select candidate rows `WHERE prefix = :p` (indexed), compare `key_hash` with `hmac.compare_digest`. Wrong prefix shape returns `401` without a query |
-| Cache | In-process cache of `(prefix, hash) → (key_id, project_id, role, bound_name, revoked)` with TTL `KEY_CACHE_TTL_S` (default 10 s; **Proposed**). Revocation is therefore effective within the TTL on every replica; negative results are cached for 2 s |
+| Cache | In-process cache of `(prefix, hash) → (key_id, project_id, role, bound_name, revoked)` with TTL `KEY_CACHE_TTL_S` (default 10 s; **Proposed**). Revocation is therefore effective within the TTL on every replica; negative results are cached for 2 s. The cache holds at most 10,000 entries (least recently used dropped first), and lookups that miss it are limited to 50 a second per process (`429` beyond that) |
 | Revocation | `POST …/keys/{key_id}/revoke` sets `revoked_at`; revoked keys return `401`. Keys are never deleted while events reference them |
 | Roles | `agent` and `tool`; a tool key carries `bound_name` ([ADR-0006](../decisions/0006-role-scoped-ingest-keys.md)) |
 
@@ -419,13 +441,13 @@ Metric names (**Proposed**):
 
 | Item | Design (**Proposed** unless the ADR states otherwise) |
 |---|---|
-| Passwords | argon2id with the library's default cost parameters (assumption: the `argon2-cffi` package; parameters to be reviewed against OWASP guidance before launch); minimum length 12; a dummy hash is verified for unknown emails to equalize timing |
+| Passwords | argon2id with the library's default cost parameters (`argon2-cffi`; parameters to be reviewed against OWASP guidance before launch); minimum length 12, maximum 1024 (bounds hashing work); hashing runs in a worker thread; a dummy hash is verified for unknown emails to equalize timing |
 | Session token | 32 random bytes (`secrets.token_urlsafe(32)`) in cookie `cs_session`; the database stores only its SHA-256 (`sessions.session_id`) |
 | Cookie attributes | `HttpOnly; Secure` (`Secure` off only when `COOKIE_SECURE=false` for local development); `SameSite=Lax`; `Path=/` |
 | Lifetime | 12 h idle timeout, 7 days absolute (`SESSION_IDLE_TTL_S`, `SESSION_ABSOLUTE_TTL_S`); `last_seen_at` updated at most once a minute |
 | CSRF | `SameSite=Lax` plus an `Origin` check on every `POST`, `PATCH`, `PUT`, `DELETE`: `Origin` (or, if absent, the `Referer` origin) must be in `ALLOWED_ORIGINS`, else `403 csrf`. Bodies must be `application/json`, which a cross-site HTML form cannot send. The BFF forwards the browser's `Origin`. A double-submit token is not used because the BFF would have to proxy it for no extra protection against the same-site threat model |
-| Login throttling | 5 failures per 15 minutes per email and per client IP, in an in-memory limiter (per replica, so a restart resets it) |
-| First user | `python -m chainsight_server.admin create-user --email … ` (password read from a prompt), or `BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_PASSWORD` on an empty database. There is no public signup in v1 |
+| Login throttling | 5 failures per 15 minutes per email and per client IP, in an in-memory limiter (per replica, so a restart resets it). Each attempt is counted before the password check (so a parallel burst gets no more than five guesses), and a success clears the email's count and gives back its IP attempt. At most four password verifications run at once per replica. Accepted risk: five wrong passwords for a known email lock that user out for 15 minutes, and an attacker can repeat it; v1 accepts this for a small, internal user base. The client IP is the direct peer, or the last `X-Forwarded-For` entry when the peer is in `CHAINSIGHT_TRUSTED_PROXY_IPS` |
+| First user | `python -m chainsight_server.admin create-user --email … --name …` (password read from a prompt, or one line on stdin), or `BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_PASSWORD` on an empty database (checked under a table lock at API start). `create-project --slug … --name … --owner <email>` and `create-key --project … --role agent\|tool --name … [--tool …]` cover the rest of setup until the admin API (WS2-14) lands. There is no public signup in v1 |
 | Authorization | `memberships.role` `owner` or `member`; project routes resolve the project by slug and require a membership row; non-members get `404` |
 
 ## 15. Configuration
@@ -442,6 +464,7 @@ Metric names (**Proposed**):
 | `CHAINSIGHT_PUBLIC_INGEST_URL` | required | Returned as `SetupStatus.ingest_url` |
 | `CHAINSIGHT_ALLOWED_ORIGINS` | required | Comma-separated origins for the CSRF check |
 | `CHAINSIGHT_COOKIE_SECURE` | `true` | |
+| `CHAINSIGHT_TRUSTED_PROXY_IPS` | empty | Comma-separated peer IPs or CIDR ranges (the BFF; a range covers a container network whose addresses change between starts; a bad entry stops startup) whose `X-Forwarded-For` gives the client IP for login throttling (**Proposed**). Without it every login seen through the BFF shares one IP, so five failures anywhere would block all sign-ins for 15 minutes |
 | `CHAINSIGHT_SESSION_IDLE_TTL_S` | `43200` | |
 | `CHAINSIGHT_SESSION_ABSOLUTE_TTL_S` | `604800` | |
 | `CHAINSIGHT_KEY_CACHE_TTL_S` | `10` | |
@@ -489,7 +512,7 @@ Strategy and CI wiring: [testing-strategy](../plan/testing-strategy.md). Server-
 | Layer | What is tested |
 |---|---|
 | Unit | `verdicts` tables and `run_status`; `findings` rules F1–F5 on hand-built graphs; `finding_id` stability; validators and regexes |
-| Scenario oracle | S1–S7 event fixtures posted through the real API, settled by the real worker against PostgreSQL 16; stored verdicts, findings and statuses must equal the [oracle](../architecture/findings-rules.md#7-scenario-catalogue-and-test-oracle) |
+| Scenario oracle | S1–S7 event fixtures posted through the real API, settled by the real worker against PostgreSQL 16; stored verdicts, findings and statuses must equal the [oracle](../architecture/findings-rules.md#7-scenario-catalogue-and-test-oracle). Built: S1 in `test_settlement`, S2–S7 as hand-written SDK-shaped streams in `tests/scenarios.py` checked by `test_scenario_streams` (until the WS4 demo suite replays them through the real SDKs) |
 | Property | Shuffle and duplicate each scenario's events and split them into random batches: the projected rows, verdicts and findings must be identical (out-of-order and idempotency) |
 | Contract | Role matrix (agent key posting `tool.report` gets `403`; tool key for another tool gets `403`); `extra=forbid`; response shapes against `types.ts`; problem+json bodies |
 | Privacy | Canary secret placed in every field the SDKs touch; after the demo suite, a scan of every table must not find it ([overview §1](../architecture/overview.md#architectural-drivers)) |
@@ -507,3 +530,4 @@ Strategy and CI wiring: [testing-strategy](../plan/testing-strategy.md). Server-
 | Aggregate retention | `max(retention_days, 35)` days |
 | Manifest changes and settled runs | Not re-evaluated until a `recompute_run` |
 | Step-credential `kind` | Hops are classified `forwarded` by fingerprint equality; a step's outbound credential reuses the agent's working token, so F2 considers hop credentials only ([findings-rules §5 F2](../architecture/findings-rules.md#f2--token-forwarded-or-shared--credential_forwarded-credential_shared)) |
+| Hop that delegates nothing (S7) | `hop.sent` and `hop.received` require a credential, but in S7 each agent calls with its own service key and hands the next agent nothing. The S7 stream sends an opaque per-hop session credential (`kind: unknown`, no scopes, `scope_source: unknown`) and the stored results equal the oracle. Carrying the service key on the hop instead adds `credential_forwarded` at billing → orders and `credential_shared` at support-agent, which the oracle does not list. To confirm with WS1: what the SDK sends when an A2A call carries no credential (this convention, or make the hop credential optional in the event schema) |

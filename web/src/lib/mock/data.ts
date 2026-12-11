@@ -145,8 +145,10 @@ export const mockApi = {
   async getProject(project: string): Promise<ProjectSummary | null> {
     return project === DEMO_PROJECT ? PROJECT : null;
   },
-  async listRuns(project: string, query: RunsQuery = {}): Promise<RunsPage> {
-    if (project !== DEMO_PROJECT) return { items: [], counts: statusCounts([]), next_cursor: null };
+  async listRuns(project: string, query: RunsQuery = {}): Promise<RunsPage | null> {
+    // Like the API (404): an unknown project is not found, never an empty project. The runs page relies on this,
+    // since it renders alongside the project layout and may finish first.
+    if (project !== DEMO_PROJECT) return null;
     const q = query.q?.trim().toLowerCase();
     const items = ALL_RUNS.filter(
       (r) =>

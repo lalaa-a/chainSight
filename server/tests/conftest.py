@@ -85,5 +85,23 @@ async def client(db: AsyncEngine, settings: Settings) -> AsyncIterator[httpx.Asy
     app = create_app(settings, engine=db)
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://api.test") as c:
+        async with httpx.AsyncClient(transport=transport, base_url="https://api.test") as c:
             yield c
+
+
+@pytest.fixture
+async def signed_in(client, db):
+    """A project and a signed-in owner of it (the client carries the session cookie)."""
+    from chainsight_server.auth.sessions import add_member, create_user
+
+    from .test_auth import ORIGIN, PASSWORD
+    from .test_ingest_api import make_project
+
+    project = await make_project(db)
+    async with db.begin() as conn:
+        user_id = await create_user(conn, "dev@example.test", "Dev", PASSWORD)
+        await add_member(conn, project.id, user_id, "owner")
+    response = await client.post("/api/v1/auth/login", json={"email": "dev@example.test", "password": PASSWORD},
+                                 headers=ORIGIN)  # fmt: skip
+    assert response.status_code == 200
+    return project

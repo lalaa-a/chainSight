@@ -5,6 +5,7 @@ import { day, duration, time } from "@/lib/format";
 import { CopyButton } from "../copy-button";
 import { IconAlert, IconCheck, IconFlag, IconHelp, IconX } from "../icons";
 import { ClaimBadge, LiveDot, RunStatusBadge, Time } from "../marks";
+import { API_MODE } from "@/lib/api/client";
 import { ExportButton } from "./export-button";
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -41,7 +42,7 @@ export function RunHeader({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <CopyButton icon="link" label="Copy link" copiedLabel="Link copied" />
-          <ExportButton project={project} run={detail} hops={hops} steps={steps} />
+          <ExportButton project={project} run={detail} hops={hops} steps={steps} live={API_MODE === "live"} />
         </div>
       </div>
 

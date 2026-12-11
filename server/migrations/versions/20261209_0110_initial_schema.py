@@ -106,7 +106,7 @@ CREATE TABLE raw_events (
     PRIMARY KEY (project_id, event_id)             -- ingest idempotency key
 );
 CREATE INDEX raw_events_trace_idx    ON raw_events (project_id, trace_id, occurred_at) WHERE trace_id IS NOT NULL;
-CREATE INDEX raw_events_received_brin ON raw_events USING brin (received_at);
+CREATE INDEX raw_events_received_idx ON raw_events (project_id, received_at);   -- retention purge per project
 
 CREATE TABLE agents (
     project_id      uuid NOT NULL REFERENCES projects (project_id) ON DELETE CASCADE,
@@ -215,7 +215,7 @@ CREATE TABLE hops (
     held_scopes           text[],
     requested_scopes      text[],
     delegated_scopes      text[],
-    outbound_credential   jsonb,                     -- CredentialView + salt_epoch; kind is server-confirmed
+    outbound_credential   jsonb,                     -- CredentialView + salt_epoch + reported_kind (the SDK's); kind is server-confirmed
     -- callee side (hop.received); NULL until it arrives
     received_at           timestamptz,
     context               text NOT NULL DEFAULT 'present' CHECK (context IN ('present','missing')),
@@ -241,7 +241,7 @@ CREATE TABLE steps (
     project_id            uuid NOT NULL,
     trace_id              text NOT NULL,
     step_id               text NOT NULL CHECK (step_id ~ '^[0-9a-f]{16}$'),
-    hop_id                text CHECK (hop_id ~ '^[0-9a-f]{16}$'),   -- enclosing hop; no FK (may arrive later; NULL for root-agent calls)
+    hop_id                text CHECK (hop_id ~ '^[0-9a-f]{16}$'),   -- parent span: a hop, or the root span for root-agent calls; no FK; NULL until an agent event
     agent                 text,
     agent_seen            boolean NOT NULL DEFAULT false,           -- step.started received
     tool                  text,
@@ -250,7 +250,7 @@ CREATE TABLE steps (
     idempotency_key_hash  text CHECK (idempotency_key_hash ~ '^[0-9a-f]{64}$'),
     required_scopes       text[] NOT NULL DEFAULT '{}',
     attempts              integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-    outbound_credential   jsonb,                                    -- attempt 1, CredentialView + salt_epoch
+    outbound_credential   jsonb,                                    -- attempt 1, CredentialView + salt_epoch + reported_kind
     agent_attempts        jsonb NOT NULL DEFAULT '[]'::jsonb,       -- [{attempt, started_at, credential, result, http_status, duration_ms}]
     claim                 text CHECK (claim IN ('running','completed','failed','indeterminate')),
     outcome               text NOT NULL DEFAULT 'unknown'
@@ -348,6 +348,8 @@ CREATE TABLE findings (
     title               text NOT NULL,
     explanation         text NOT NULL,
     suggested_fix       text NOT NULL,
+    scopes              text[] NOT NULL DEFAULT '{}',          -- F1 the lost scope, F3 the unused scopes
+    agents              text[] NOT NULL DEFAULT '{}',          -- agents involved (F2 names both)
     evidence_event_ids  uuid[] NOT NULL CHECK (cardinality(evidence_event_ids) >= 1),  -- invariant 5
     ruleset_version     text NOT NULL,
     created_at          timestamptz NOT NULL DEFAULT now(),

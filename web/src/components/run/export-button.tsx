@@ -16,11 +16,14 @@ export function ExportButton({
   run,
   hops,
   steps,
+  live = false,
 }: {
   project: string;
   run: RunDetail;
   hops: HopDetail[];
   steps: StepDetail[];
+  /** Download the server's sealed bundle instead of building one here. */
+  live?: boolean;
 }) {
   const [hash, setHash] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +45,18 @@ export function ExportButton({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (live) {
+    return (
+      <a
+        href={`/p/${encodeURIComponent(project)}/runs/${encodeURIComponent(run.run.trace_id)}/export`}
+        className="inline-flex items-center gap-1.5 rounded-md bg-ink px-2.5 py-1 text-[12.5px] font-semibold text-paper hover:opacity-90"
+      >
+        <IconDownload size={14} />
+        Export evidence (JSON)
+      </a>
+    );
   }
 
   return (

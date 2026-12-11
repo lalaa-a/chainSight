@@ -2,7 +2,7 @@
 
 > **Status:** Draft for Round 2 · **Owner:** WS2
 
-The read and admin API used by the dashboard. Base path `/api/v1`. Response shapes are defined by [`web/src/lib/api/types.ts`](../../web/src/lib/api/types.ts); this page is written from that file and the Pydantic models in the server use the **same class names** so the generated OpenAPI types match ([ADR-0011](../decisions/0011-contract-first-api-and-generated-types.md)). Where this page and `types.ts` disagree, `types.ts` wins until Round 3 replaces it with generated types. Vocabulary: [domain-model.md](../architecture/domain-model.md). Write path: [ingest-api.md](ingest-api.md).
+The read and admin API used by the dashboard. Base path `/api/v1`. Response shapes are defined by the server's Pydantic models; the dashboard's [`web/src/lib/api/types.ts`](../../web/src/lib/api/types.ts) must equal the types generated from them, and both sides use the **same class names** so each hand-written type has a generated twin ([ADR-0011](../decisions/0011-contract-first-api-and-generated-types.md)). The server's document is committed as [`openapi.json`](openapi.json) and the dashboard generates `web/src/lib/api/generated.ts` from it; `web/src/lib/api/contract.check.ts` makes the type check fail unless every shared type in `types.ts` equals its generated twin, and CI fails if either generated file is stale. The check compares response shapes only: request bodies, query parameters, `Problem`, paths, methods and status codes are not compared, and an object keyed by an enum (`credential_kinds`) is compared as a string-keyed map. Where this page and the generated types disagree, the generated types win. Vocabulary: [domain-model.md](../architecture/domain-model.md). Write path: [ingest-api.md](ingest-api.md).
 
 Items marked **Proposed** are the backend team's choices where the canonical docs are silent.
 
@@ -53,7 +53,7 @@ Common errors for every endpoint except `POST /auth/login`:
 | `GET` | `/auth/me` | `Me` | Session check in the BFF |
 | `POST` | `/projects` | `ProjectSummary` | Setup: create a project (**Proposed**) |
 
-Identifier formats in paths: `trace_id` `^[0-9a-f]{32}$`; `hop_id` and `step_id` `^[0-9a-f]{16}$`; `key_id` UUID. A malformed id returns `422`.
+Identifier formats in paths: `trace_id` `^[0-9a-f]{32}$`; `hop_id` and `step_id` `^[0-9a-f]{16}$`; `key_id` UUID. A malformed id returns `404`, the same as an unknown one, so path probing learns nothing.
 
 ## 3. Projects
 
@@ -107,7 +107,7 @@ Response `RunsPage`: `items: RunSummary[]`, `counts: Record<RunStatus, number>`,
 
 **Attention sort** ([domain-model §5](../architecture/domain-model.md#5-run-status)): `failed` → `unverified` → `flagged` → `running` → `verified`; then highest finding severity (`high` before `medium` before `low` before none); then `started_at` newest first; ties broken by `trace_id` descending. `sort=newest` orders by `started_at` descending, then `trace_id` descending.
 
-**Cursor** (**Proposed**): base64url of a JSON keyset tuple `{"s": "attention", "r": <attention_rank>, "v": <severity_rank>, "t": "<started_at>", "i": "<trace_id>"}` (or `{"s": "newest", "t": …, "i": …}`). The server rejects a cursor whose `s` differs from `sort` with `422`. Keyset pagination keeps pages stable while new runs arrive; a run whose status changes between pages may appear twice or be skipped, which the polling UI tolerates. SQL: [backend-design §11](../backend/backend-design.md#11-query-layer) and [database-schema §7](../backend/database-schema.md#7-sample-queries).
+**Cursor** (**Proposed**): base64url of a JSON keyset tuple `{"s": "attention", "r": <attention_rank>, "v": <severity_rank>, "t": "<started_at>", "i": "<trace_id>"}` (or `{"s": "newest", "t": …, "i": …}`). `t` keeps full microsecond precision, so runs that started within the same millisecond are neither skipped nor repeated. The server rejects with `422` a cursor whose `s` differs from `sort`, or that does not decode, has a rank out of range, a malformed `i`, or a `t` without a time zone. Keyset pagination keeps pages stable while new runs arrive; a run whose status changes between pages may appear twice or be skipped, which the polling UI tolerates. SQL: [backend-design §11](../backend/backend-design.md#11-query-layer) and [database-schema §7](../backend/database-schema.md#7-sample-queries).
 
 `RunSummary` fields come from the `runs` row: `label` falls back to `entry_operation` when the SDK sent none; `chain` is the agent path of the deepest hop chain, root first; `tools` are distinct tools of the run's steps; `steps` counts step verdicts; `findings` counts by severity; `top_finding` is the first finding in severity-then-causal order; `settled` is `state = 'settled'`; `orphan` is true when the run was started by a `hop.received` with `context: missing`. While the run is open, `status` is `running` and verdict counts are provisional.
 
@@ -243,11 +243,13 @@ Used by the **Hop detail** screen (scopes held versus requested, decision and cr
 
 Errors: `404` for an unknown run or hop.
 
+Mapping details (**Proposed**): a hop seen only from the callee side shows `sent_at = received_at` and the inbound credential as `credential`; unknown scope lists are `[]`; `downstream` lists every step under the hop's subtree, with `decision` and `missing_scopes` from the step's latest invocation.
+
 ## 7. Step detail
 
 ### `GET /projects/{project}/runs/{trace_id}/steps/{step_id}`
 
-Used by the **Verification** screen (claim next to the tool's confirmation). Response `StepDetail` = `StepSummary` plus `claims` (step claims, oldest first), `agent_attempts`, `invocations` (the tool's records, by attempt) and `explanation` (e.g. `Claimed done · Verified denied · Record unchanged`). Claims, invocations and effects are separate lists and are never merged ([ADR-0003](../decisions/0003-separate-claim-evidence-verification.md)). Errors: `404`.
+Used by the **Verification** screen (claim next to the tool's confirmation). Response `StepDetail` = `StepSummary` plus `claims` (step claims, oldest first), `agent_attempts`, `invocations` (the tool's records, by attempt) and `explanation` (e.g. `Claimed done · Verified denied · Record unchanged`). Claims, invocations and effects are separate lists and are never merged ([ADR-0003](../decisions/0003-separate-claim-evidence-verification.md)). Errors: `404`. `agent_attempts` lists attempts that both started and finished (`AgentAttempt.result` is required); an attempt still in flight appears once its `step.finished` arrives. `explanation` reads claim (`Claimed done`, `Claimed failed`, `Claimed unsure`, `No claim`), tool outcome (`Verified <outcome>` or `No tool record`) and record (`Record changed (vA → vB)`, `Record unchanged`, `Record unknown`), joined by ` · ` (**Proposed**).
 
 ## 8. Evidence export
 
@@ -255,7 +257,7 @@ Used by the **Verification** screen (claim next to the tool's confirmation). Res
 
 Used by the **Run chain** screen's export action and the permissions workflow for reviewers. Response `EvidenceBundle`: `bundle_version` (`1`), `generated_at`, `project` (slug), `run` (`RunDetail`), `hops` (`HopDetail[]`), `steps` (`StepDetail[]`) and `sha256`. Headers: `Content-Disposition: attachment; filename="chainsight-<trace_id>.json"`, `Cache-Control: no-store`.
 
-`sha256` is the lowercase hex SHA-256 of the canonical JSON of the object `{bundle_version, generated_at, project, run, hops, steps}`. Canonical JSON (**Proposed**): UTF-8, object keys sorted, no insignificant whitespace, no non-ASCII escaping, integers only (no floats exist in the schema). To verify, delete `sha256`, canonicalize, hash, compare. The hash detects accidental change; it is not a signature (signed bundles are a later option). Exporting an open run is allowed; `run.settled` is `false` and the bundle says so. Errors: `404`.
+`sha256` is the lowercase hex SHA-256 of the canonical JSON of the object `{bundle_version, generated_at, project, run, hops, steps}`. Canonical JSON (**Proposed**): UTF-8, object keys sorted, no insignificant whitespace, no non-ASCII escaping, integers only (no floats exist in the schema). To verify, delete `sha256`, canonicalize, hash, compare. The hash detects accidental change; it is not a signature (signed bundles are a later option). Exporting an open run is allowed; `run.settled` is `false` and the bundle says so. The bundle is read from one `REPEATABLE READ` snapshot, and `run`, `hops[]` and `steps[]` equal what the run, hop and step endpoints return. Errors: `404`.
 
 ## 9. Permissions report
 
@@ -265,18 +267,18 @@ Used by the **Permissions report** screen. `window` defaults to `30d` (matching 
 
 | Field | Meaning |
 |---|---|
-| `window` | `{label, from, to}`; `to` is the request time, `from` is `to` minus 7 or 30 days |
+| `window` | `{label, from, to}`; `to` is the request time, `from` is UTC midnight at the start of the window: today and the 6 or 29 days before it, since usage is aggregated per UTC day |
 | `scopes` | Every scope seen in the window across agents, sorted, for matrix columns |
 | `agents[]` | `AgentPermissions` per agent: `granted`, `used`, `requested_only`, `unused`, `suggested`, `sensitive_unused`, `credential_kinds` (calls per kind), `runs_observed`, `confidence` (`low` under 5 runs), `last_seen`, `findings` (`{finding_id, trace_id, code, severity, title}` per finding, so the report can link each one to its run) |
 | `generated_at`, `ruleset_version` | When and with which rules it was computed |
 
-Definitions are in [findings-rules §5 F3](../architecture/findings-rules.md#f3--more-access-than-needed--excess_privilege). `suggested` is a recommendation only; nothing is applied. `findings` are the run-level `excess_privilege`, `credential_forwarded` and `credential_shared` findings that name the agent (in `Finding.agents`), from runs that started inside the window, newest first, each with its run's `trace_id` so the report links to the run (**Proposed**: at most 20 per agent). They come from retained runs only: with `retention_days` shorter than the window, older findings are gone while the usage columns, built from longer-lived aggregates, still cover the whole window. Agents are sorted by `agent` ascending. A project with no data returns empty `agents` and `scopes`. Errors: `422`.
+Definitions are in [findings-rules §5 F3](../architecture/findings-rules.md#f3--more-access-than-needed--excess_privilege). `suggested` is a recommendation only; nothing is applied. `findings` are the run-level `excess_privilege`, `credential_forwarded` and `credential_shared` findings that name the agent (in `Finding.agents`), from runs that started inside the window, newest first, each with its run's `trace_id` so the report links to the run (**Proposed**: at most 20 per agent). They come from retained runs only: with `retention_days` shorter than the window, older findings are gone while the usage columns, built from longer-lived aggregates, still cover the whole window. `scopes` also includes every scope in any agent's `suggested` (declared needs), so each one has a matrix column. Agents are sorted by `agent` ascending. A project with no data returns empty `agents` and `scopes`. Errors: `422`.
 
 ## 10. Setup
 
 ### `GET /projects/{project}/setup`
 
-Used by the **Setup** screen. Response `SetupStatus`: `project`, `keys` (all keys including revoked), `ingest_url` (public base URL for the SDK, from server configuration), `first_event_at` (`null` until an event arrives), `agents_seen` (`name`, `last_seen`, `events_24h`), `tools_seen` (`name`, `last_seen`, `operations`), `context_missing_calls` (hops received without context), `unlinked_tool_reports` (tool records without a trace). Both counters cover retained data. The screen polls this endpoint while waiting for the first event.
+Used by the **Setup** screen. Response `SetupStatus`: `project`, `keys` (all keys including revoked), `ingest_url` (public base URL for the SDK, from server configuration), `first_event_at` (`null` until an event arrives), `agents_seen` (`name`, `last_seen`, `events_24h`: accepted events from `emitter_stats` minute buckets, so it is cheap to poll), `tools_seen` (`name`, `last_seen`, `operations`), `context_missing_calls` (hops received without context), `unlinked_tool_reports` (tool records without a trace). Both counters cover retained data. The screen polls this endpoint while waiting for the first event.
 
 ## 11. API keys
 
@@ -286,7 +288,7 @@ Used by the **Setup** screen. Response `SetupStatus`: `project`, `keys` (all key
 | `POST /projects/{project}/keys` | `{"role": "agent"\|"tool", "label": string, "bound_name": string\|null}` | `201 CreatedApiKey` | `403` not an owner; `422` |
 | `POST /projects/{project}/keys/{key_id}/revoke` | none | `200 ApiKey` with `revoked_at` set | `403`; `404` |
 
-Rules: `role: tool` requires `bound_name` (a tool-name regex match, `^[a-z0-9][a-z0-9._-]{0,62}$`); `role: agent` requires `bound_name` to be `null`. `label` is 1 to 80 characters. `CreatedApiKey.secret` is returned once, never stored and never returned again. Revoking is idempotent (the original `revoked_at` is kept). Revocation takes effect on ingest within the key-cache TTL (default 10 s; [backend-design §14](../backend/backend-design.md#14-authentication)). Key management requires the `owner` project role; reading requires any membership (**Proposed**).
+Rules: `role: tool` requires `bound_name` (a tool-name regex match, `^[a-z0-9][a-z0-9._-]{0,62}$`); `role: agent` requires `bound_name` to be `null`. `label` is 1 to 80 characters. `CreatedApiKey.secret` is returned once, never stored and never returned again. Revoking is idempotent (the original `revoked_at` is kept). The process that served the revoke stops accepting the key at once; other processes within the key-cache TTL (default 10 s; [backend-design §14](../backend/backend-design.md#14-authentication)). Key management requires the `owner` project role; reading requires any membership (**Proposed**).
 
 ```json
 {
@@ -315,11 +317,11 @@ Used by the **Settings** screen. Response `ProjectSettings`: `ruleset_version` (
 | `sensitive_scope_patterns` | At most 50 entries, each 1 to 64 characters of `[A-Za-z0-9._:*-]`; defaults `hr:*`, `customers:*`, `payments:*`, `*:admin`, `admin:*`, `*:delete` |
 | `identity_scopes` | At most 50 scope strings; defaults `openid`, `profile`, `email`, `offline_access` |
 
-Shortening `retention_days` takes effect at the next nightly purge. Changing `sensitive_scope_patterns` or `identity_scopes` enqueues a `recompute_ruleset` job so findings reflect it. Errors: `403`, `422`.
+Shortening `retention_days` takes effect at the next nightly purge. Changing the set of `sensitive_scope_patterns` or `identity_scopes` enqueues a `recompute_ruleset` job, so retained settled runs get findings under the new settings within moments; the permissions report reflects them at once. Lists are stored deduplicated and sorted. Unknown fields, including `ruleset_version`, return `422`. Errors: `403`, `422`.
 
 ## 13. Authentication
 
-`types.ts` defines no user model; `Me` below is **Proposed**.
+`Me` as built (`GET /auth/me`, `POST /auth/login`):
 
 ```ts
 interface Me {

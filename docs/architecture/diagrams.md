@@ -307,7 +307,7 @@ flowchart TB
         demoC["demo profile<br/>agents A, B, C · token service · orders-db"]
         apiC --> pg
         wkC --> pg
-        webC -- "INTERNAL_API_URL" --> apiC
+        webC -- "CHAINSIGHT_API_URL" --> apiC
         demoC -- "CHAINSIGHT_INGEST_URL" --> apiC
     end
     subgraph hosted["Hosted demo (free tiers, Round 3)"]

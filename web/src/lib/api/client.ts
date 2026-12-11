@@ -34,15 +34,27 @@ export class ApiError extends Error {
 }
 
 async function live<T>(path: string): Promise<T | null> {
+  // Read the request first: while prerendering at build time this defers the page to request time,
+  // so a live-mode build needs no API URL (the Docker image gets it only at run time).
+  const { cookies } = await import("next/headers");
+  const session = (await cookies()).get("cs_session")?.value;
   const base = process.env.CHAINSIGHT_API_URL;
   if (!base) throw new Error("Set CHAINSIGHT_API_URL when CHAINSIGHT_API_MODE=live");
-  const { cookies } = await import("next/headers");
+  if (!session) await signInFirst();
   const res = await fetch(`${base}/api/v1${path}`, {
-    headers: { accept: "application/json", cookie: (await cookies()).toString() },
+    // Only the session cookie goes upstream, never the dashboard's other cookies.
+    headers: { accept: "application/json", cookie: `cs_session=${session}` },
+    cache: "no-store",
   });
+  if (res.status === 401) await signInFirst(); // expired or signed out elsewhere
   if (res.status === 404) return null;
   if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null)) as Problem | null);
   return (await res.json()) as T;
+}
+
+async function signInFirst(): Promise<never> {
+  const { redirect } = await import("next/navigation");
+  return redirect("/login");
 }
 
 function qs(params: Record<string, string | number | undefined>): string {

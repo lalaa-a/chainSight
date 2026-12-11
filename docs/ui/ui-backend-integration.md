@@ -55,7 +55,7 @@ Single seam: all code that needs data imports from `web/src/lib/api/client.ts`. 
 | `exportRun(project, traceId)` | `GET /projects/{project}/runs/{trace_id}/export` | `EvidenceBundle` | Run chain (Export evidence) |
 | `getSettings(project)` (added to the Round 2 brief's list) | `GET /projects/{project}/settings` | `ProjectSettings` | Settings, Permissions (sensitive patterns) |
 
-Round 3 mutations (not in the prototype): `POST /projects/{project}/keys` -> `CreatedApiKey` (secret returned once); revoke key; update settings. Paths and verbs are **Proposed** until the OpenAPI document exists; they travel through the BFF handler.
+Mutations: `POST /projects` -> `ProjectSummary` (the projects page's "New project" form; the slug is derived from the name until edited, and success goes to the project's Setup), `POST /projects/{project}/keys` -> `CreatedApiKey` (secret returned once), `POST /projects/{project}/keys/{key_id}/revoke` -> `ApiKey`, `PATCH /projects/{project}/settings` -> `ProjectSettings`. They are server actions in `lib/api/project-actions.ts` (Settings page, and Setup step 2, where the form stays mounted so creating the last missing key still shows its secret), not BFF calls. The project slug and key id are checked against the API's formats before they go into a path. Every key created on a visit stays listed with its secret until the page is left; `createKey` takes only the form, so a shown secret is not posted back as the action's previous state. Each action sends JSON with the session cookie and the browser's `Origin` through `send()` in `lib/api/upstream.ts`, then calls `refresh()` so the page re-reads. Next.js checks the action's `Origin`; the API checks it again and authorises the owner. A 403 shows "Only a project owner can make this change."; a 422 names the field. The settings action also checks each scope entry against the API's patterns first, to name the bad entry in plain words. Revoking takes two clicks ("Revoke", then "Revoke now"). In `mock` mode the forms render and every submit answers that the sample-data demo does not save changes.
 
 Notes:
 
@@ -99,10 +99,10 @@ sequenceDiagram
     Br->>N: GET page (no session)
     N-->>Br: redirect /login?next=...
     D->>Br: email + password
-    Br->>N: POST login (route handler)
+    Br->>N: POST login (server action)
     N->>API: POST /auth/login
     API-->>N: 200 + Set-Cookie (HttpOnly session)
-    N-->>Br: Set-Cookie passed through, redirect to next
+    N-->>Br: same cookie set on the dashboard origin, redirect to next
     Br->>N: GET page (cookie)
     N->>API: GET /projects/... (cookie forwarded)
     API-->>N: 200 data
@@ -118,7 +118,10 @@ sequenceDiagram
 | Logout | `POST` through the BFF; API invalidates the session and clears the cookie. |
 | CSRF | `GET` requests are side-effect free. Mutating requests go through the BFF only, which (a) requires `SameSite=Lax` cookies, (b) rejects requests whose `Origin` header does not match the dashboard origin, and (c) requires a custom header `X-ChainSight-CSRF` (**Proposed**) that cross-site forms cannot set. No CSRF token storage in the browser. |
 | Redirect after login | Only same-origin relative `next` values are accepted. |
-| Prototype | `mock` mode skips all of this; every request behaves as an authorised member of `acme-support`. |
+| Implementation | `lib/api/session.ts`: `signIn` and `signOut` server actions (Next.js checks a server action's `Origin` itself). They forward the browser's `Origin` to the API, refusing a request that has none rather than substituting one, and copy the API's `cs_session` cookie onto the dashboard origin (`HttpOnly`, `SameSite=Lax`, `Secure` in production). `next` is parsed as a URL against a placeholder origin and refused if it holds control characters or a backslash or its parsed path starts with `//`, so neither `/\t/evil.com` nor `/.//evil.com` can become `//evil.com` in the browser. `src/proxy.ts` sends a request without the cookie to `/login?next=…` before rendering; `live()` sends only `cs_session` upstream and redirects to `/login` on a 401 (an expired session). Helpers that must never become server actions live in `lib/api/upstream.ts`. |
+| Client IP | The API throttles sign-in per client IP and reads it from the last `X-Forwarded-For` entry when the BFF is in `CHAINSIGHT_TRUSTED_PROXY_IPS`. The dashboard forwards the last entry of its own incoming `X-Forwarded-For` only when `CHAINSIGHT_TRUST_FORWARDED_FOR=true`, which a deployment sets when an edge proxy in front of Next.js appends the real peer. Without that edge the header is whatever the browser sent, so nothing is forwarded and sign-ins share the BFF's address in the IP bucket (the per-email bucket still applies). |
+| Proxies that rewrite `Host` | Next.js compares a server action's `Origin` with `Host`. Behind a proxy that changes `Host`, list the public origin in `experimental.serverActions.allowedOrigins` rather than loosening the check. |
+| Prototype | `mock` mode has no API session. It still walks through sign-in: `/login` accepts one published demo account (`lib/demo-account.ts`, shown on the page with a "Use the demo account" button), the proxy requires its cookie, and Sign out clears it. The account guards nothing, since every screen shows fixtures. |
 
 ## 5. Caching and freshness
 
@@ -144,6 +147,7 @@ How uncached fetching is expressed in Next.js 16 (per-request opt-out of data ca
 | Settlement | On the transition to settled, do one final fetch, announce "Run settled: <status>" in a polite live region, and remove "Provisional" tags |
 | Re-open | A late event can re-open a settled run ([domain-model section 5](../architecture/domain-model.md#5-run-status)). The page does not poll after settlement; the next navigation or manual refresh shows the re-opened state (v1 trade-off) |
 | Open drawers | Polling refreshes the hop/step drawer data only if the drawer is open (`getHop` / `getStep` re-fetched with the page) |
+| Implementation | `components/live-refresh.tsx` calls `router.refresh()` instead of fetching through a BFF: the server components re-read the API (uncached), so the header, steps, findings and any open drawer update together, and no client copy of the data exists. Live mode only (the sample data never changes). The run page polls while `settled = false`, which covers the provisional phase after the root claim, so "Provisional" tags go when the run settles; the runs list polls while any run is `running`; Setup polls until the first event, an agent and a tool have all been seen (its "every call carried context" and "every tool report linked" checks appear only once agents or tools have reported, since they are vacuous before). A failed refresh shows the route's error panel rather than backing off (v1 trade-off). The settle announcement is a polite live region. |
 
 ## 6. Pagination
 
@@ -163,7 +167,7 @@ The API returns RFC 9457 problem details (`Problem`: `type`, `title`, `status`, 
 
 | Status | UI result | Notes |
 |---|---|---|
-| 401 | Redirect to `/login?next=<current route>` | In the BFF, return 401 to the client hook, which navigates to `/login`. Not in the prototype. |
+| 401 | Redirect to `/login?next=<current route>` | No cookie: `proxy.ts` redirects with `next`. Expired session: `live()` redirects to `/login` (without `next`) |
 | 403 | "You don't have access to this project" page with a link to Projects | Shown in place of the page content, shell stays |
 | 404 | "Not found" state ("No run with this trace id in <project>") with a link back to the list | Used for unknown project, run, hop or step; an unknown hop/step in a drawer shows an in-drawer message instead of a page |
 | 400 / 422 | Inline "Those filters aren't valid" with Reset (e.g. bad cursor, bad `window`) | Should not occur from the UI; log to console in development |
@@ -178,7 +182,7 @@ Problem `title` is shown in a collapsed "Details" disclosure along with `instanc
 |---|---|
 | Evidence | "Export evidence (JSON)" saves the `EvidenceBundle` (`bundle_version`, `generated_at`, `project`, `run`, `hops`, `steps`, `sha256`). Live: `exportRun`, `GET .../export` through the BFF, `Accept: application/json`. Prototype: the button assembles the bundle in the browser from the run, hops and steps already on the page; there is no `exportRun` in `client.ts` yet |
 | File | `chainsight-<trace_id>.json`, UTF-8, pretty-printed with 2 spaces |
-| Mechanism | The browser fetches the BFF URL and saves the blob via an anchor `download` attribute; or the button is a plain link to the BFF URL with `Content-Disposition: attachment` (**Proposed** for live, so no large JSON is held in JS) |
+| Mechanism | Live: the button is a plain link (no `download` attribute) to the route handler `/p/{project}/runs/{trace_id}/export`, which passes the API's bundle through unchanged (compact JSON) with its `Content-Disposition: attachment` and `no-store`. An error has no attachment disposition, so it shows as a short text page instead of being saved as the bundle: a missing or expired session redirects to `/login?next=<run>`, 404 says the run is gone, an unreachable API (30 s timeout) or other failure is a 502. Prototype: the browser builds and saves the blob |
 | Integrity | Live: `sha256` is computed server-side over the canonical JSON of the other fields (query-api section 8); the UI displays it ("SHA-256 <first 12>…") after export and does not recompute. Prototype: the browser computes it with Web Crypto over the same canonical form (keys sorted, no whitespace). The file itself is pretty-printed, so to verify: parse it, drop `sha256`, canonicalise, hash, compare |
 | Content | Metadata and hashes only (no prompts, payloads or raw tokens), as [domain-model section 7](../architecture/domain-model.md#7-invariants) |
 | Errors | Same mapping as section 7; failure shows a toast "Export failed" with Retry |
@@ -222,20 +226,20 @@ Fixtures live in `web/src/lib/mock/` and implement the same functions as live mo
 3. Add the CI drift check (section 9).
 4. Implement the `live` branch of each function in `client.ts`: base URL from `CHAINSIGHT_API_URL`, cookie forwarded from the incoming request, `Problem` -> `ApiError` (section 7).
 5. Implement the BFF route handler `/api/cs/[...path]`: allow-list `/api/v1` paths, forward method, body and cookie, enforce Origin and CSRF header for non-GET, pass through status and problem body. Verify route-handler APIs against the Next.js 16 docs.
-6. Build `/login`, logout, and the 401 redirect (ADR-0016); keep the cookie HttpOnly.
+6. Build `/login`, logout, and the 401 redirect (ADR-0016); keep the cookie HttpOnly. **Done.**
 7. Mark the data functions uncached (section 5) and verify with the Next.js 16 docs how fetch caching is opted out.
-8. Add the polling hook (section 5): visibility-aware, 3 s, stops on settle. The prototype has none, so a running run stays as rendered.
-9. Enable cursor "Load more" and the mutations (create/revoke key, settings).
-10. Hide the "Prototype synthetic data" badge when `CHAINSIGHT_API_MODE=live` (still shown for demo data via the API's project flag if needed).
-11. Seed the backend with S1-S7 via the demo suite and compare live responses with the mock fixtures (same findings, verdicts, statuses).
+8. Add the polling hook (section 5): visibility-aware, 3 s, stops on settle. **Done** (`LiveRefresh`, section 5).
+9. Enable cursor "Load more" and the mutations (create/revoke key, settings). Mutations **done** (section 2).
+10. **Done.** Hide the "Prototype synthetic data" badge when `CHAINSIGHT_API_MODE=live` (still shown for demo data via the API's project flag if needed).
+11. Seed the backend with S1-S7 via the demo suite and compare live responses with the mock fixtures (same findings, verdicts, statuses). Until the demo suite exists, `server/scripts/seed_dev.py` seeds S1 (denied, and retried to success) and S2–S7 from `server/tests/scenarios.py`; each settles to its catalogue status.
 12. Set `CHAINSIGHT_API_MODE=live` and `CHAINSIGHT_API_URL`; restart; walk the journey (Runs -> Run -> Hop -> Verification -> Permissions -> Export) and run the accessibility checks in [ui-spec.md section 9](ui-spec.md#9-accessibility-wcag-21-aa).
-13. Remove or keep the mock layer behind the mode switch for demos and tests.
+13. Remove or keep the mock layer behind the mode switch for demos and tests. **Kept:** the demo, and `web/e2e` (`npm run test:e2e`), which checks sign-in, the `next` redirect rules, sign-out, the run journey and the demo's answers to every form in mock mode. Live mode is still checked by hand against a local API.
 
 ## Open questions
 
 | # | Question | Proposed answer |
 |---|---|---|
-| Q1 | Endpoints missing from `types.ts` comments: setup, settings, key mutations, revoke | Use the paths in section 2; confirm in OpenAPI |
+| Q1 | Endpoints missing from `types.ts` comments: setup, settings, key mutations, revoke | **Resolved:** the paths in section 2, as the API serves them |
 | Q2 | Where do the sensitive-scope patterns and ruleset version for the UI come from? | **Resolved:** `getSettings` returns `ProjectSettings`, which now carries a read-only `ruleset_version`. Earlier alternative: add `sensitive_scopes` to `PermissionsReport` |
 | Q3 | Permissions cards list findings that belong to no run; how to link them? | **Resolved:** `AgentPermissions.findings[]` lists run-level findings, each with its `trace_id` |
 | Q4 | `RunSummary` has no per-hop data for the runs-list break marker | **Resolved:** `RunSummary.flagged_hop` (`from_agent`, `to_agent`, `reason`) |
