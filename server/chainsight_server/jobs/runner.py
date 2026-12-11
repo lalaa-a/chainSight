@@ -20,9 +20,10 @@ from . import queue
 from .permissions import JOB_TYPE as AGGREGATE
 from .permissions import aggregate_day
 from .queue import Job
+from .recompute import RULESET_JOB, RUN_JOB, queue_runs, queue_stale_projects
 from .retention import JOB_TYPE as PURGE
 from .retention import purge_batch, schedule_daily
-from .settle import settle_run, settle_window
+from .settle import recompute_run, settle_run, settle_window
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +46,20 @@ async def _purge(conn: AsyncConnection, job: Job, settings: Settings, now: datet
     return now if await purge_batch(conn, job.project_id, now) else None
 
 
-HANDLERS: dict[str, Handler] = {"settle_run": _settle, AGGREGATE: _aggregate, PURGE: _purge}
+async def _recompute_run(conn: AsyncConnection, job: Job, settings: Settings, now: datetime) -> datetime | None:
+    await recompute_run(conn, job.project_id, job.payload["trace_id"])
+    return None
+
+
+async def _recompute_ruleset(conn: AsyncConnection, job: Job, settings: Settings, now: datetime) -> datetime | None:
+    await queue_runs(conn, job.project_id, now, stale_only=bool(job.payload.get("stale_only")))
+    return None
+
+
+HANDLERS: dict[str, Handler] = {
+    "settle_run": _settle, AGGREGATE: _aggregate, PURGE: _purge, RUN_JOB: _recompute_run,
+    RULESET_JOB: _recompute_ruleset,
+}  # fmt: skip
 
 
 def utcnow() -> datetime:
@@ -101,6 +115,12 @@ class Runner:
     async def run_forever(self, stop: asyncio.Event) -> None:
         poll = self.settings.worker_poll_interval_ms / 1000
         last_purge: datetime | None = None
+        try:
+            async with self.engine.begin() as conn:
+                if queued := await queue_stale_projects(conn, self.clock()):
+                    log.info("jobs: queued a ruleset recompute for %d project(s)", queued)
+        except Exception:  # not fatal: the next start tries again
+            log.exception("jobs: could not check for runs settled under another ruleset")
         while not stop.is_set():
             try:
                 claimed = await self.run_once()

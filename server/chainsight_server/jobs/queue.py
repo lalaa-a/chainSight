@@ -205,7 +205,7 @@ async def recover_expired(conn: AsyncConnection, now: datetime, lease_s: int) ->
 
 async def purge_finished(conn: AsyncConnection, now: datetime, keep: timedelta = timedelta(days=7)) -> None:
     await conn.execute(
-        text("DELETE FROM jobs WHERE status = 'succeeded' AND finished_at < :cutoff"), {"cutoff": now - keep}
+        text("DELETE FROM jobs WHERE status IN ('succeeded', 'dead') AND finished_at < :cutoff"), {"cutoff": now - keep}
     )
 
 

@@ -50,7 +50,9 @@ def link_exchanges(rows: RunRows, exchanges: list[dict[str, Any]]) -> list[tuple
         agent, event_id = ex.pop("agent"), ex.pop("event_id")
         for hop in rows.hops.values():
             outbound = hop["outbound_credential"]
-            if (hop["exchange"] is None and outbound is not None and outbound["fp"] == ex["result_fp"]
+            # A hop this very event linked at an earlier settle matches again, so re-settling still cites it.
+            done = hop["exchange"] == ex
+            if ((hop["exchange"] is None or done) and outbound is not None and outbound["fp"] == ex["result_fp"]
                     and hop["from_agent"] == agent):  # fmt: skip
                 hop["exchange"] = dict(ex)
                 linked.append((hop["hop_id"], event_id))
@@ -131,7 +133,9 @@ async def _event_ids(conn: AsyncConnection, project_id: uuid.UUID, trace_id: str
 
 async def project_rules(conn: AsyncConnection, project_id: uuid.UUID) -> ProjectRules:
     p = (await conn.execute(
-        text("SELECT sensitive_scope_patterns, identity_scopes FROM projects WHERE project_id = :p"), {"p": project_id}
+        # FOR SHARE: a settings PATCH waits for settles that read the old rules, and later ones read the new.
+        text("SELECT sensitive_scope_patterns, identity_scopes FROM projects WHERE project_id = :p FOR SHARE"),
+        {"p": project_id}
     )).one()  # fmt: skip
     needs = await conn.execute(
         text("SELECT name, declared_needs FROM agents WHERE project_id = :p AND cardinality(declared_needs) > 0"),
@@ -174,6 +178,29 @@ async def settle_run(
     retry_at = next_settle_time(rows.run, window, now)
     if retry_at is not None:
         return retry_at
+    await _evaluate(conn, project_id, trace_id, rows, now)
+    await enqueue_aggregate(conn, project_id, day_of(rows.run["started_at"]), now)
+    return None
+
+
+async def recompute_run(conn: AsyncConnection, project_id: uuid.UUID, trace_id: str) -> None:
+    """Re-evaluate a settled run with the current rules and settings (backend-design §6, `recompute_run`).
+
+    Verdicts, findings, status and summary are rebuilt; `state` and `settled_at` stay. An open run is
+    left alone: its settle will use the current rules.
+    """
+    rows = await store.load_run(conn, project_id, trace_id)
+    if rows.run is None or rows.run["state"] != "settled":
+        return
+    settled_at = rows.run["settled_at"]
+    await _evaluate(conn, project_id, trace_id, rows, settled_at)  # telemetry gaps as of the settle
+    # A new ruleset may derive kinds or scopes differently, and the permissions aggregates read them.
+    await enqueue_aggregate(conn, project_id, day_of(rows.run["started_at"]), settled_at)
+
+
+async def _evaluate(conn: AsyncConnection, project_id: uuid.UUID, trace_id: str, rows: RunRows,
+                    now: datetime) -> None:  # fmt: skip
+    """Link exchanges, evaluate the rules and write the run, its rows and its findings, settled at `now`."""
     linked = link_exchanges(rows, await _unlinked_exchanges(conn, project_id, trace_id))
     await store.load_manifest_scopes(conn, project_id, rows)
     run = rows.run
@@ -197,8 +224,6 @@ async def settle_run(
             "scopes": list(f.scopes), "agents": list(f.agents),
             "ruleset_version": RULESET_VERSION,
         } for f in findings])  # fmt: skip
-    await enqueue_aggregate(conn, project_id, day_of(run["started_at"]), now)
-    return None
 
 
 async def settle_window(conn: AsyncConnection, project_id: uuid.UUID, quiet_s: int, max_age_s: int) -> SettleWindow:

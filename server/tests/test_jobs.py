@@ -105,7 +105,12 @@ async def test_expired_lease_is_requeued(db) -> None:
     assert row.status == "queued" and row.locked_by is None and "lease" in row.last_error
 
 
-async def test_runner_dead_letters_an_unknown_job_type(db, settings) -> None:
+async def test_runner_dead_letters_an_unknown_job_type(db, settings, monkeypatch) -> None:
+    from chainsight_server.jobs import runner as runner_module
+
+    # Every type the schema allows has a handler now: take one away.
+    monkeypatch.setattr(runner_module, "HANDLERS", {k: v for k, v in runner_module.HANDLERS.items()
+                                                    if k != "recompute_ruleset"})  # fmt: skip
     project = await make_project(db)
     await _enqueue(db, project.id, type_="recompute_ruleset")
     clock = [T0]
