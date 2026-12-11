@@ -228,7 +228,7 @@ def refund(oid: int):
     return {"ok": True}
 ```
 
-The tool does its own authorization with its own validator; `cst.inbound_scopes()` is a convenience for the demo only (Proposed). Verifying tokens stays the tool's job.
+The tool does its own authorization with its own validator; `cst.inbound_scopes()` is a convenience for the demo only (Proposed). It answers the same whether the SDK is enabled, disabled or not initialised, so turning ChainSight off never changes the tool's behaviour. When the SDK is off, a call keeps only its bearer token, and the scopes are decoded only if `inbound_scopes()` is called. Verifying tokens stays the tool's job.
 
 ## 6. Internals
 
@@ -272,7 +272,7 @@ Implements [context-propagation §6 and §7](../architecture/context-propagation
 | No blocking I/O on the hot path | Hot path only appends to the queue; the config fetch and flushes run off-path |
 | Timeouts | Connect 2 s, total 5 s per request (Proposed). If the config fetch (salt) fails, the SDK retries with backoff (capped at 60 s) and keeps events queued until the salt arrives: the server requires `fp`, so nothing is sent without one, and the bounded queue drops the oldest if the wait is long. It never sends an unkeyed hash |
 | ChainSight down | Queue fills, oldest dropped, user code unaffected (chaos test, §10) |
-| Disabled | `CHAINSIGHT_DISABLED=1` makes every call a no-op and installs no interceptors |
+| Disabled | `CHAINSIGHT_DISABLED=1` makes every call a no-op and installs no interceptors; the tool middleware still keeps the bearer token so `cst.inbound_scopes()` answers the same |
 
 ### 6.6 Privacy guards
 
