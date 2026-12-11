@@ -7,7 +7,6 @@ raised by the developer's own code inside a ``with`` block pass through unchange
 
 import inspect
 import os
-import secrets
 import threading
 import time
 from collections import OrderedDict
@@ -24,6 +23,7 @@ from .core import context as ctx_mod
 from .core import guard, ids, limits
 from .core.context import Context
 from .core.credential import Credential, Kind, Registry, View
+from .core.credential import absent as _absent
 from .core.emitter import Emitter
 from .core.exporter import Exporter
 from .core.fingerprint import PendingKeyHash, PendingPrincipal, digest
@@ -171,11 +171,6 @@ def current_credential() -> Credential | None:
     """The credential this agent received for the current hop (or the run's, at the root)."""
     ctx = ctx_mod.current()
     return Credential(ctx.raw_inbound) if ctx and ctx.raw_inbound else None
-
-
-def _absent() -> View:
-    """Stands in when no credential was given: a random fingerprint that matches nothing."""
-    return View(secrets.token_bytes(32), (), "unknown", (), (), None, None)
 
 
 def _outbound(client: "_Agent", ctx: Context, credential: str | None) -> View:

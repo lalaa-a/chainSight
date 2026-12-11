@@ -68,6 +68,7 @@ class Exporter:
         self._stop = threading.Event()
         self._idle = threading.Condition(self._lock)
         self._in_flight = 0
+        self._tasks: list[Callable[[httpx.Client], bool]] = []
         self._unsent = 0  # events of the batch in hand not yet sent, counted as dropped on failure
         self.dropped = 0  # events lost since the last accepted batch
         self.server: ServerConfig | None = None
@@ -88,9 +89,9 @@ class Exporter:
 
         The parent's queued events stay with the parent. The salt is kept (same project).
         """
-        server, self.server = self.server, None
+        server, tasks, self.server = self.server, list(self._tasks), None
         self._start()
-        self.server = server
+        self.server, self._tasks = server, tasks  # e.g. the tool manifest keeps being published
 
     # --- hot path ------------------------------------------------------------------------
 
@@ -138,9 +139,30 @@ class Exporter:
             self._wake.wait(self.cfg.flush_interval_s)
             self._wake.clear()
             try:
+                self._run_tasks()
                 self._drain()
             except Exception as exc:  # never let the thread die
                 guard.warn_once("exporter", "chainsight: export failed: %s: %s", type(exc).__name__, exc)
+
+    def add_task(self, task: Callable[[httpx.Client], bool]) -> None:
+        """Run ``task(http)`` on the export thread each cycle until it returns True (e.g. the tool manifest)."""
+        with self._lock:
+            self._tasks.append(task)
+        self._wake.set()
+
+    def _run_tasks(self) -> None:
+        with self._lock:
+            tasks = list(self._tasks)
+        for task in tasks:
+            try:
+                done = task(self._http)
+            except Exception as exc:
+                guard.warn_once("task", "chainsight: background task failed: %s: %s", type(exc).__name__, exc)
+                done = False
+            if done:
+                with self._lock:
+                    if task in self._tasks:
+                        self._tasks.remove(task)
 
     def _drain(self) -> None:
         while not self._stop.is_set():

@@ -2,7 +2,7 @@
 
 > **Status:** Draft for Round 2 · **Owner:** WS1
 
-Design for the Python SDK in `sdk/python/`. The core (§6) and the agent surface (§3.1) are implemented; the tool and A2A surfaces follow. Everything marked **Proposed** is a choice made here, not settled elsewhere. Canonical inputs: [context-propagation.md](../architecture/context-propagation.md) (wire format), [domain-model.md](../architecture/domain-model.md) (names, enums), [findings-rules.md](../architecture/findings-rules.md) (scenarios S1–S7). Event wire schema and endpoints: [ingest-api.md](../api/ingest-api.md).
+Design for the Python SDK in `sdk/python/`. The core (§6), the agent surface (§3.1) and the tool surface (§3.2) are implemented; the A2A adapter (§3.3) follows. Everything marked **Proposed** is a choice made here, not settled elsewhere. Canonical inputs: [context-propagation.md](../architecture/context-propagation.md) (wire format), [domain-model.md](../architecture/domain-model.md) (names, enums), [findings-rules.md](../architecture/findings-rules.md) (scenarios S1–S7). Event wire schema and endpoints: [ingest-api.md](../api/ingest-api.md).
 
 Decisions this design implements: [ADR-0002](../decisions/0002-observe-and-verify-only-fail-open.md) (observe only, fail open), [ADR-0004](../decisions/0004-context-propagation-a2a-metadata-and-w3c-headers.md) (context), [ADR-0005](../decisions/0005-credential-fingerprints-keyed-hmac.md) (fingerprints), [ADR-0006](../decisions/0006-role-scoped-ingest-keys.md) (role keys), [ADR-0013](../decisions/0013-metadata-only-privacy-model.md) (metadata only), [ADR-0014](../decisions/0014-one-python-package-two-sdk-surfaces.md) (one package, two surfaces).
 
@@ -87,13 +87,15 @@ Argument rules:
 
 | Call | Purpose |
 |---|---|
-| `cst.init(api_key, tool, ingest_url=None)` | Configure; publish the manifest once at startup (`PUT /v1/tools/{tool}/manifest`) |
+| `cst.init(api_key, tool, ingest_url=None, *, version="unversioned")` | Configure; publish the manifest in the background (`PUT /v1/tools/{tool}/manifest`), again whenever more operations are declared; 429 and 5xx are retried with backoff, other refusals logged once |
 | `app.add_middleware(cst.ASGIMiddleware)` | FastAPI/Starlette: read `traceparent`/`baggage`, fingerprint the inbound credential, emit one `tool.report` per request |
 | `@cst.operation(name, requires=[...], effect="updated", idempotent=False)` | Declare an operation: required scopes, default `EffectKind`, whether replays are safe. Feeds the manifest and names the operation on the report |
 | `cst.decide(allowed, reason_code=None, missing_scopes=[])` | Record the tool's authorization decision for the current request |
 | `cst.effect(kind, resource_ref, version_before, version_after, digest_of=record_dict)` | Record what changed. `digest_of` is hashed locally: `sha256` of canonical JSON (sorted keys, no whitespace, UTF-8). Only `digest_after` leaves the process |
+| `cst.replayed()` | Mark the call as an idempotent replay (`idempotency.replayed`). The key is read from the `Idempotency-Key` header and sent keyed with the project salt, the same value the agent's `cs.step(idempotency_key=...)` sends |
+| `with cst.invocation(headers, credential=None, operation=None) as call:` | Report one call without ASGI; set `call.status` to the response status. The middleware is built on it |
 
-Defaults when the developer calls nothing (Proposed): the middleware maps HTTP status to `decision`/`outcome`: 2xx → `allowed`/`succeeded`; 401 and 403 → `denied`/`denied`; 5xx or unhandled exception → `allowed`/`failed` (decision unknown, so `reason_code` is `unspecified`); other 4xx → `allowed`/`failed`. Explicit `cst.decide` and `cst.effect` calls override the defaults. Without `cst.effect`, no evidence is reported, so a `succeeded` write has no `version_after`; the docs say so.
+Only operations declared with `@cst.operation` are reported; other routes (health checks, static files) produce no report. A call refused before the handler body runs (an auth dependency, request validation) is still reported, named from the route Starlette matched. Once the response has started, its status stands: an error after that (the client disconnecting mid-body) does not turn a success into a failure. A call marked `cst.replayed()` without `cst.effect` reports effect `none`. Missing scopes honour `prefix:*` wildcards, as the server's rules do. The inbound credential is the `Authorization` header (the token after `Bearer`). Defaults when the developer calls nothing (Proposed): the middleware maps HTTP status to `decision`/`outcome`: 2xx → `allowed`/`succeeded`; 401 and 403 → `denied`/`denied`; 5xx or unhandled exception → `allowed`/`failed` (decision unknown, so `reason_code` is `unspecified`); other 4xx → `allowed`/`failed`. Explicit `cst.decide` and `cst.effect` calls override the defaults. Without `cst.effect`, a `succeeded` call reports the operation's declared effect kind with unknown resource and versions (the run shows "record state unknown"; with no resource it can never contradict a claim), and any other outcome reports `none`. A 401 or 403 with no `cst.decide` lists the operation's required scopes the token's JWT lacks as `missing_scopes` (`reason_code` `missing_scope`), when the token's scopes are known.
 
 ### 3.3 A2A adapter
 
