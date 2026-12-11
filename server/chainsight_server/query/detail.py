@@ -260,7 +260,9 @@ async def run_detail_of(conn: AsyncConnection, project_id: uuid.UUID, loaded: Lo
     names = sorted({run.root_agent, *loaded.run.chain, *run.tools} - {None})
     gaps = [TelemetryGap(emitter=g.emitter_name, dropped=g.dropped) for g in await conn.execute(_GAPS, {
         "p": project_id, "names": names, "since": run.started_at,
-        "until": run.ended_at if run.state == "settled" else datetime.now(UTC)})]  # fmt: skip
+        # Settlement counts drops up to the moment it ran (jobs/settle.py), and drops are often reported only
+        # when ingest returns, after the run's last event: so the window ends at settled_at, not ended_at.
+        "until": (run.settled_at if run.state == "settled" else None) or datetime.now(UTC)})]  # fmt: skip
     summary = run_summary(run, (await flagged_hops(conn, project_id, [trace_id])).get(trace_id))
     sentence = (run.summary or "") if run.state == "settled" else "Run in progress."
     return RunDetail(
