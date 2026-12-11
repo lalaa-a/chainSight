@@ -67,6 +67,8 @@ Imports: `import chainsight as cs` (agent), `import chainsight.tool as cst` (too
 | `cs.claim(status, subject=None, *, reason_code=None, claimed_effects=())` | What this agent says happened. `subject` may be a step handle | `claim.reported` |
 | `cs.http_client(**kw)`, `cs.async_http_client(**kw)` | `httpx.Client`/`AsyncClient` with event hooks that inject `traceparent` and `baggage` and note the step attempt's HTTP status | none (the step emits) |
 | `cs.headers()` | The same headers as a dict, for other HTTP libraries | none |
+
+`traceparent`/`baggage` carry the trace id, the agent chain and the pseudonymous `principal_ref` (and alias, if set). Pass `only_hosts={...}` to `cs.http_client` when the same client also calls APIs that are neither your agents nor your tools (an LLM API, for example), so no ChainSight context reaches them.
 | `cs.flush(timeout=5)`, `cs.shutdown()` | Send what is queued now (short scripts, tests); stop the exporter | none |
 
 Argument rules:
@@ -78,7 +80,7 @@ Argument rules:
 - An exchange is sent when its token is first used: on `cs.hop` it carries that hop's `hop_id` (the hop it was made for, as in the S1 example); on a step, or never used before its run or served hop ends, it is sent with `hop_id: null`.
 - Without a `credential`, `start_run` and `serve` describe a stand-in with a random fingerprint and `kind: unknown` (the server requires a credential object; the random value matches nothing). `principal_ref` keys `principal`, else the credential's JWT `sub`, else the credential itself.
 - `hop.received` carries `parent_span_id: null`: the envelope names the hop, not the caller's parent span, and the server takes the hop's parent from `hop.sent`.
-- `step` accepts `idempotency_key` as a **value the developer already sends** to the tool; the SDK forwards only a keyed fingerprint of it, never the raw key (Proposed).
+- `step` accepts `idempotency_key` as a **value the developer already sends** to the tool; the SDK forwards only `HMAC-SHA256(salt, "idempotency:" + SHA-256(key))` as 64 hex, never the raw key; the tool SDK computes the same value from the `Idempotency-Key` header, so the two match.
 - `s.attempt()` is optional: attempt 1 begins with the step, so a `with cs.step(...)` block without it is attempt 1; the first `s.attempt()` is attempt 1 and later ones count up. On exception or timeout inside an attempt, `step.finished` is emitted with `response` = `timeout` or `error` and the exception is re-raised unchanged.
 
 ### 3.2 Tool surface

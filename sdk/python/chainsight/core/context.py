@@ -32,6 +32,7 @@ class Context:
     step_id: str | None = None
     attempt: int = 1
     inbound: View | None = field(default=None, repr=False)  # the credential this agent received
+    principal_digest: bytes | None = field(default=None, repr=False, compare=False)  # resolved once the salt is
     raw_inbound: str | None = field(default=None, repr=False, compare=False)  # in memory for the hop only
 
     def child(self, **changes: Any) -> "Context":

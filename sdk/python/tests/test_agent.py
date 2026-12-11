@@ -303,3 +303,95 @@ def test_credentials_registered_before_init_are_kept(ingest):
         pass
     cred = ingest.events("run.started")[0]["data"]["inbound_credential"]
     assert (cred["kind"], cred["scopes"], cred["scope_source"]) == ("own", ["orders:read"], "declared")
+
+
+# --- review follow-ups ---------------------------------------------------------------------
+
+
+def test_no_credential_never_looks_like_forwarding(ingest):
+    ingest.as_agent("support-agent")
+    with cs.start_run():
+        cs.hop("billing-agent")
+    started, sent = ingest.events("run.started")[0], ingest.events("hop.sent")[0]
+    assert sent["data"]["credential"]["kind"] == "unknown"
+    assert sent["data"]["credential"]["fp"] != started["data"]["inbound_credential"]["fp"]
+
+
+def test_opaque_exchange_keeps_its_granted_scopes_on_the_hop(ingest):
+    ingest.as_agent("billing-agent")
+    with cs.serve(credential=TO_BILLING):
+        down = cs.record_exchange(cs.current_credential(), ["orders:read", "orders:write"], "opaque-result",
+                                  granted_scopes=["orders:read"])  # fmt: skip
+        cs.hop("orders-agent", down)
+    sent = ingest.events("hop.sent")[0]["data"]
+    assert sent["delegated_scopes"] == ["orders:read"] and sent["credential"]["kind"] == "exchanged"
+    assert sent["credential"]["scope_source"] == "declared"
+    assert ingest.events("credential.exchanged")[0]["data"]["granted_scopes"] == ["orders:read"]
+
+
+def test_exchange_inside_a_step_is_sent_when_the_hop_ends(ingest):
+    ingest.as_agent("orders-agent")
+    with cs.serve(credential="t") as served, cs.step("orders-db", "orders.get"):
+        cs.record_exchange("t", ["orders:read"], TO_ORDERS)
+    ex = ingest.events("credential.exchanged")[0]
+    assert ex["data"]["hop_id"] is None and ex["span_id"] == served.hop_id
+
+
+def test_principal_reaches_the_envelope_once_the_salt_arrives():
+    fake = FakeIngest(config_status=503)
+    cs.init(api_key="csk_agent_x", agent="support-agent", ingest_url="http://ingest", transport=fake.transport())
+    try:
+        with cs.start_run(principal="operator-1"):
+            assert "cs.principal" not in cs.hop("billing-agent").headers["baggage"]
+            fake.config_status = 200
+            cs.agent._client.exporter._config_next = 0  # retry the config fetch now
+            assert cs.flush(2)
+            h = cs.hop("billing-agent")
+        assert "cs.principal=u_" in h.headers["baggage"]
+        assert h.metadata[ctx_mod.EXTENSION_URI]["principal_ref"].startswith("u_")
+        assert h.metadata[ctx_mod.EXTENSION_URI]["principal_ref"] == fake.events[0]["data"]["principal_ref"]
+    finally:
+        cs.shutdown()
+
+
+def test_idempotency_hash_is_keyed(ingest):
+    import hashlib
+
+    ingest.as_agent("orders-agent")
+    with cs.serve(credential="t"), cs.step("orders-db", "orders.refund", idempotency_key="refund-73"):
+        pass
+    h = ingest.events("step.started")[0]["data"]["idempotency_key_hash"]
+    assert len(h) == 64 and h != hashlib.sha256(b"refund-73").hexdigest()
+
+
+def test_rejected_values_are_not_echoed_in_logs(ingest, monkeypatch, caplog):
+    monkeypatch.delenv("CHAINSIGHT_STRICT")
+    ingest.as_agent("orders-agent")
+    with caplog.at_level(logging.WARNING, logger="chainsight"), cs.serve(credential="t"):
+        cs.hop(TO_ORDERS)  # a token passed where the agent name goes
+        cs.claim("failed", reason_code="Bad Reason!")
+    assert TO_ORDERS not in caplog.text and "Bad Reason" not in caplog.text
+    assert ingest.events("claim.reported")[0]["data"]["reason_code"] is None  # claim kept, field dropped
+
+
+def test_only_hosts_limits_where_context_goes(ingest):
+    ingest.as_agent("orders-agent")
+    seen = {}
+
+    def record(request):
+        seen[request.url.host] = "traceparent" in request.headers
+        return httpx.Response(200)
+
+    with cs.serve(credential="t"), cs.http_client(only_hosts={"orders-db"}, transport=httpx.MockTransport(record)) as h:
+        h.get("http://orders-db/x")
+        h.get("http://llm.example/v1")
+    assert seen == {"orders-db": True, "llm.example": False}
+
+
+def test_failed_reinit_keeps_the_working_client(ingest, monkeypatch):
+    monkeypatch.delenv("CHAINSIGHT_STRICT")
+    ingest.as_agent("support-agent")
+    cs.init(agent="Not Valid")
+    with cs.start_run() as run:
+        pass
+    assert run.trace_id is not None

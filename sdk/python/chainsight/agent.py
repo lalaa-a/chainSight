@@ -26,7 +26,7 @@ from .core.context import Context
 from .core.credential import Credential, Kind, Registry, View
 from .core.emitter import Emitter
 from .core.exporter import Exporter
-from .core.fingerprint import PendingPrincipal, digest
+from .core.fingerprint import PendingKeyHash, PendingPrincipal, digest
 
 ClaimStatus = Literal["running", "completed", "failed", "indeterminate"]
 _PENDING_EXCHANGES_MAX = 256
@@ -41,8 +41,8 @@ class _Exchange:
     requested: list[str]
     granted: list[str]
     occurred_at: str
-    trace_id: str | None  # the context it was made in, for the flush when that context ends
-    span_id: str | None
+    trace_id: str | None  # the run it was made in (None: outside any run, adopted by the first one to use it)
+    owner: str | None  # the hop being served or the run's root span, flushed when that scope ends
 
 
 class _Agent:
@@ -77,9 +77,13 @@ class _Agent:
             while len(self._exchanges) > _PENDING_EXCHANGES_MAX:
                 self._exchanges.popitem(last=False)
 
-    def take_exchange(self, view: View) -> _Exchange | None:
+    def take_exchange(self, view: View, trace_id: str) -> _Exchange | None:
+        """The pending exchange that produced this token, if it belongs to this run (or to none)."""
         with self._lock:
-            return self._exchanges.pop(view.digest, None)
+            record = self._exchanges.get(view.digest)
+            if record is None or record.trace_id not in (None, trace_id):
+                return None
+            return self._exchanges.pop(view.digest)
 
     def emit_exchange(self, record: _Exchange, *, trace_id: str, hop_id: str | None, span_id: str,
                       parent: str | None) -> None:  # fmt: skip
@@ -92,9 +96,9 @@ class _Agent:
                   })  # fmt: skip
 
     def flush_exchanges(self, trace_id: str, span_id: str) -> None:
-        """Exchanges made in a context that is ending and never used: sent without a hop."""
+        """Exchanges made in a run or served hop that is ending and never used: sent without a hop."""
         with self._lock:
-            mine = [k for k, r in self._exchanges.items() if r.trace_id == trace_id and r.span_id == span_id]
+            mine = [k for k, r in self._exchanges.items() if r.trace_id == trace_id and r.owner == span_id]
             records = [self._exchanges.pop(k) for k in mine]
         for r in records:
             self.emit_exchange(r, trace_id=trace_id, hop_id=None, span_id=span_id, parent=None)
@@ -121,12 +125,13 @@ def init(api_key: str | None = None, agent: str | None = None, ingest_url: str |
     name = agent or os.environ.get("CHAINSIGHT_AGENT")
     if name is None:
         raise ValueError("init needs agent= or CHAINSIGHT_AGENT")
-    shutdown()
+    limits.name(name, "agent name")
+    if not cfg.disabled and not cfg.api_key:
+        raise ValueError("init needs api_key= or CHAINSIGHT_API_KEY")
+    shutdown()  # only once the new configuration is known to be usable
     if cfg.disabled:
         _client = _Agent(Emitter("agent", name, None), None)
         return
-    if not cfg.api_key:
-        raise ValueError("init needs api_key= or CHAINSIGHT_API_KEY")
     if not cfg.api_key.startswith("csk_agent_"):
         guard.warn_once("agent-key", "chainsight: the agent SDK needs an agent key (csk_agent_...)")
     exporter = Exporter(cfg, f"chainsight-python/{__version__}", transport=transport)
@@ -173,6 +178,22 @@ def _absent() -> View:
     return View(secrets.token_bytes(32), (), "unknown", (), (), None, None)
 
 
+def _outbound(client: "_Agent", ctx: Context, credential: str | None) -> View:
+    """The credential sent on: the one given, else the one received; a fresh stand-in when there is none,
+    so a run or hop without credentials never looks like forwarding."""
+    if credential:
+        return _view(client, credential)
+    if ctx.raw_inbound and ctx.inbound is not None:
+        return ctx.inbound
+    return _absent()
+
+
+def _principal(client: "_Agent", ctx: Context) -> str | None:
+    if ctx.principal_ref:
+        return ctx.principal_ref
+    return client.principal_now(ctx.principal_digest) if ctx.principal_digest else None
+
+
 def _view(client: _Agent, value: str | None) -> View:
     return client.registry.view(str.__str__(value)) if value else _absent()
 
@@ -184,20 +205,25 @@ def _record(client: _Agent, subject: str, requested: Iterable[str], result: Any,
         raise ValueError("method must be rfc8693 or custom")
     if not isinstance(result, str) or not result:
         raise ValueError("the exchange result must be the token string")
-    client.registry.mark_exchanged(str.__str__(result))
-    result_view = client.registry.view(str.__str__(result))
+    raw = str.__str__(result)
+    result_view = client.registry.view(raw)
     granted_list = limits.scopes(list(granted)) if granted is not None else None
-    if granted_list is None and result_view.scope_source == "jwt":
-        granted_list = list(result_view.scopes)
+    if result_view.scope_source == "jwt":
+        granted_list = list(result_view.scopes) if granted_list is None else granted_list
+    elif granted_list is not None:  # opaque: the granted scopes describe the token from now on
+        client.registry.register(raw, "exchanged", granted_list)
+        result_view = client.registry.view(raw)
     if granted_list is None:
         guard.warn_once("exchange-scopes", "chainsight: an exchange returned an opaque token; pass granted_scopes= "
                         "to record it")  # fmt: skip
         return
+    client.registry.mark_exchanged(raw)
     aud = limits.printable(audience) or (result_view.aud[0] if result_view.aud else None) or "unspecified"
     ctx = ctx_mod.current()
     client.hold_exchange(_Exchange(method, aud, _view(client, subject), result_view,
                                    limits.scopes(list(requested)), granted_list, ids.timestamp(),
-                                   ctx.trace_id if ctx else None, ctx.span_id if ctx else None))  # fmt: skip
+                                   ctx.trace_id if ctx else None,
+                                   (ctx.hop_id or ctx.root_span_id) if ctx else None))  # fmt: skip
 
 
 def record_exchange(subject_token: str, requested_scopes: Iterable[str], result_token: str, *,
@@ -300,7 +326,7 @@ class Run(_Scope):
         view = _view(client, credential)
         subject = digest(principal) if principal else (view.subject_digest or view.digest)
         self.trace_id, self.span_id = ids.trace_id(), ids.span_id()
-        principal_now = client.principal_now(subject)
+        principal_now = client.principal_now(subject)  # None until the salt arrives; resolved later
         own_kind = client.registry.declared_kind(view) or ("exchanged" if view.act_chain else "unknown")
         client.emit("run.started", trace_id=self.trace_id, span_id=self.span_id, parent=None, data={
             "principal_ref": PendingPrincipal(subject),
@@ -310,7 +336,7 @@ class Run(_Scope):
             "inbound_credential": view.event(own_kind),
         })  # fmt: skip
         ctx = Context(self.trace_id, self.span_id, (client.emitter.name,), principal_now, alias,
-                      root_span_id=self.span_id, inbound=view,
+                      root_span_id=self.span_id, inbound=view, principal_digest=subject,
                       raw_inbound=str.__str__(credential) if credential else None)  # fmt: skip
         self._set(ctx)
 
@@ -352,8 +378,8 @@ def hop(to_agent: str, credential: str | None = None, *, protocol: Literal["a2a"
         raise ValueError("an a2a hop needs the message_id")
     hop_id = ids.span_id()
     parent = ctx.hop_id or ctx.root_span_id
-    outbound = _view(client, credential) if credential else (ctx.inbound or _absent())
-    exchanged = client.take_exchange(outbound)
+    outbound = _outbound(client, ctx, credential)
+    exchanged = client.take_exchange(outbound, ctx.trace_id)
     if exchanged is not None:
         client.emit_exchange(exchanged, trace_id=ctx.trace_id, hop_id=hop_id, span_id=hop_id, parent=parent)
     kind = client.registry.classify(outbound, inbound=ctx.inbound, receiver=to_agent)
@@ -374,8 +400,9 @@ def hop(to_agent: str, credential: str | None = None, *, protocol: Literal["a2a"
         "credential": outbound.event(kind),
     })  # fmt: skip
     sent_chain = list(ctx.chain)  # the envelope carries names so far, caller last
-    headers = ctx_mod.http_headers(ctx.trace_id, hop_id, sent_chain, ctx.principal_ref, ctx.principal_alias)
-    env = ctx_mod.envelope(ctx.trace_id, hop_id, sent_chain, ctx.principal_ref, ctx.principal_alias)
+    principal = _principal(client, ctx)
+    headers = ctx_mod.http_headers(ctx.trace_id, hop_id, sent_chain, principal, ctx.principal_alias)
+    env = ctx_mod.envelope(ctx.trace_id, hop_id, sent_chain, principal, ctx.principal_alias)
     return Hop(hop_id, headers, {ctx_mod.EXTENSION_URI: env})
 
 
@@ -503,8 +530,8 @@ class Step(_Scope):
         if ctx is None:
             guard.warn_once("step-no-context", "chainsight: step() outside a run or served hop is not recorded")
             return
-        outbound = _view(client, credential) if credential else (ctx.inbound or _absent())
-        exchanged = client.take_exchange(outbound)
+        outbound = _outbound(client, ctx, credential)
+        exchanged = client.take_exchange(outbound, ctx.trace_id)
         if exchanged is not None:
             client.emit_exchange(exchanged, trace_id=ctx.trace_id, hop_id=None, span_id=ctx.span_id, parent=None)
         # Forwarding is an agent-to-agent rule (context-propagation §7, F2; the server re-checks it on hops
@@ -514,7 +541,7 @@ class Step(_Scope):
         self._ctx = ctx
         self._data = {
             "tool": tool, "operation": operation, "resource_ref": limits.resource_ref(resource_ref),
-            "idempotency_key_hash": digest(idempotency_key).hex() if idempotency_key else None,
+            "idempotency_key_hash": PendingKeyHash(digest(idempotency_key)) if idempotency_key else None,
             "credential": outbound.event(kind),
         }  # fmt: skip
         self._first = Attempt(self, 1)
@@ -609,8 +636,16 @@ def claim(status: ClaimStatus, subject: tuple[str, str | None] | Step | None = N
                         "resource_ref": limits.resource_ref(e.get("resource_ref"))})  # fmt: skip
     client.emit("claim.reported", trace_id=ctx.trace_id, span_id=span, parent=parent, data={
         "subject": {"type": kind, "id": sid}, "status": status,
-        "reason_code": limits.reason_code(reason_code), "claimed_effects": effects[:64],
+        "reason_code": _clean_reason(reason_code), "claimed_effects": effects[:64],
     })  # fmt: skip
+
+
+def _clean_reason(value: str | None) -> str | None:
+    try:
+        return limits.reason_code(value)
+    except ValueError as exc:
+        guard.report("claim.reason_code", exc)  # optional field: dropped, the claim is still sent
+        return None
 
 
 # --- outbound HTTP -------------------------------------------------------------------------
@@ -623,16 +658,23 @@ def headers() -> dict[str, str]:
         if ctx is None or _get() is None:
             return {}
         attempt = ctx.attempt if ctx.step_id else None
-        return ctx_mod.http_headers(ctx.trace_id, ctx.span_id, list(ctx.chain), ctx.principal_ref,
+        client = _get()
+        assert client is not None
+        return ctx_mod.http_headers(ctx.trace_id, ctx.span_id, list(ctx.chain), _principal(client, ctx),
                                     ctx.principal_alias, attempt)  # fmt: skip
     except Exception as exc:
         guard.report("headers", exc)
         return {}
 
 
-def _on_request(request: httpx.Request) -> None:
-    for k, v in headers().items():
-        request.headers[k] = v
+def _request_hook(only_hosts: frozenset[str] | None) -> Callable[[httpx.Request], None]:
+    def hook(request: httpx.Request) -> None:
+        if only_hosts is not None and request.url.host not in only_hosts:
+            return  # e.g. an LLM API: no ChainSight context leaves for hosts that are not tools or agents
+        for k, v in headers().items():
+            request.headers[k] = v
+
+    return hook
 
 
 def _on_response(response: httpx.Response) -> None:
@@ -644,23 +686,33 @@ def _on_response(response: httpx.Response) -> None:
         attempt.http_status = response.status_code
 
 
-async def _on_request_async(request: httpx.Request) -> None:
-    _on_request(request)
-
-
 async def _on_response_async(response: httpx.Response) -> None:
     _on_response(response)
 
 
-def http_client(**kwargs: Any) -> httpx.Client:
-    """An ``httpx.Client`` that adds ChainSight context to every request and notes the step's HTTP status."""
+def _hosts(only_hosts: Iterable[str] | None) -> frozenset[str] | None:
+    return frozenset(only_hosts) if only_hosts is not None else None
+
+
+def http_client(*, only_hosts: Iterable[str] | None = None, **kwargs: Any) -> httpx.Client:
+    """An ``httpx.Client`` that adds ChainSight context to requests and notes the step's HTTP status.
+
+    ``traceparent``/``baggage`` carry the trace id, agent chain and pseudonymous principal; pass
+    ``only_hosts`` to send them only to your agents and tools when the same client also calls other APIs.
+    """
     hooks = kwargs.pop("event_hooks", {}) or {}
-    return httpx.Client(event_hooks={"request": [*hooks.get("request", []), _on_request],
+    on_request = _request_hook(_hosts(only_hosts))
+    return httpx.Client(event_hooks={"request": [*hooks.get("request", []), on_request],
                                      "response": [*hooks.get("response", []), _on_response]}, **kwargs)  # fmt: skip
 
 
-def async_http_client(**kwargs: Any) -> httpx.AsyncClient:
+def async_http_client(*, only_hosts: Iterable[str] | None = None, **kwargs: Any) -> httpx.AsyncClient:
     hooks = kwargs.pop("event_hooks", {}) or {}
-    return httpx.AsyncClient(event_hooks={"request": [*hooks.get("request", []), _on_request_async],
+    on_request = _request_hook(_hosts(only_hosts))
+
+    async def on_request_async(request: httpx.Request) -> None:
+        on_request(request)
+
+    return httpx.AsyncClient(event_hooks={"request": [*hooks.get("request", []), on_request_async],
                                           "response": [*hooks.get("response", []), _on_response_async]},
                              **kwargs)  # fmt: skip
