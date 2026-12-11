@@ -67,7 +67,7 @@ export function ThemeSwitch({ className }: { className?: string }) {
   // The server cannot know the stored choice; React re-renders with it after hydration.
   const theme = useSyncExternalStore(subscribe, readTheme, () => "system" as Theme);
   return (
-    <div role="group" aria-label="Theme" className={cx("flex shrink-0 gap-0.5 rounded-md border border-rule bg-paper p-0.5", className)}>
+    <div role="group" aria-label="Theme" className={cx("theme-switch relative flex shrink-0 items-center rounded-lg bg-paper p-0.5", className)}>
       {OPTIONS.map(({ value, label, Icon }) => {
         const selected = theme === value;
         return (
@@ -79,11 +79,11 @@ export function ThemeSwitch({ className }: { className?: string }) {
             aria-pressed={selected}
             onClick={() => setTheme(value)}
             className={cx(
-              "relative flex size-11 items-center justify-center rounded text-ink-3 hover:text-ink",
+              "relative flex size-(--theme-segment-size) items-center justify-center rounded-md text-ink-3 hover:text-ink focus-visible:z-10 focus-visible:outline-offset-1",
               selected ? "bg-ink text-paper" : "hover:bg-paper-2",
             )}
           >
-            <Icon size={15} />
+            <Icon size={14} strokeWidth={1.75} />
           </button>
         );
       })}

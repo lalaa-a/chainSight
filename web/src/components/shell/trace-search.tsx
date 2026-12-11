@@ -13,7 +13,7 @@ export function TraceSearch({ base }: { base: string }) {
   return (
     <form
       role="search"
-      className="relative flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none"
+      className="relative flex min-w-0 flex-1 items-center gap-1.5 max-sm:basis-full sm:flex-none"
       onSubmit={(e) => {
         e.preventDefault();
         const id = value.trim().toLowerCase();
@@ -38,7 +38,7 @@ export function TraceSearch({ base }: { base: string }) {
           spellCheck={false}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "trace-search-error" : undefined}
-          className="w-full rounded-md border border-rule bg-paper py-1 pl-8 pr-2 font-mono sm:w-56 text-[12.5px] text-ink placeholder:font-sans placeholder:text-ink-3"
+          className="h-(--control-height) w-full rounded-md border border-rule bg-paper pl-8 pr-2 font-mono sm:w-56 text-[12.5px] text-ink placeholder:font-sans placeholder:text-ink-3"
         />
       </span>
       {error && (

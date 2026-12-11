@@ -13,7 +13,7 @@ export async function TopBar({ params }: { params: Promise<{ project: string }> 
   return (
     <TopBarFrame>
       <Breadcrumb projectName={p?.name ?? project} base={base} />
-      <div className="ml-auto flex w-full min-w-0 items-center gap-3 sm:w-auto">
+      <div className="ml-auto flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
         <TraceSearch base={base} />
         <ModeBadge />
         <SignOutButton />
@@ -25,6 +25,6 @@ export async function TopBar({ params }: { params: Promise<{ project: string }> 
 
 export function TopBarFrame({ children }: { children?: ReactNode }) {
   return (
-    <header className="flex min-h-14 flex-wrap items-center gap-3 border-b border-rule px-4 py-2.5 lg:px-8">{children}</header>
+    <header className="app-header flex flex-wrap items-center gap-2 border-b border-rule">{children}</header>
   );
 }

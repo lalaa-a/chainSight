@@ -13,6 +13,9 @@
  */
 
 :root {
+  --header-height: 48px;
+  --control-height: 28px;
+
   /* Follows the device unless the theme switch set data-theme (see theme-switch.tsx). */
   color-scheme: light dark;
   --desk: light-dark(#f2f3ef, #0c111d);
@@ -91,6 +94,32 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.app-header {
+  min-height: var(--header-height);
+  padding: 3px 16px;
+}
+
+.theme-switch {
+  --theme-segment-size: calc(var(--control-height) - 4px);
+  height: calc(var(--theme-segment-size) + 4px);
+}
+
+/* An inset border leaves room for the 24px segments and 2px padding. */
+.theme-switch::before {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--rule);
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+}
+
+@media (pointer: coarse) {
+  .theme-switch {
+    --theme-segment-size: 36px;
+  }
+}
+
 /* Only the Runs index locks the project shell; other routes keep page scrolling. */
 @media (width >= 48rem) {
   .project-shell[data-runs-index] {
@@ -120,6 +149,7 @@ body {
 
   [data-runs-index] #main {
     width: 100%;
+    max-height: calc(100dvh - var(--header-height));
     padding-bottom: 1.5rem;
   }
 

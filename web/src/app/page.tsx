@@ -14,12 +14,12 @@ export default function ProjectsPage() {
       <a href="#main" className="skip-link">
         Skip to content
       </a>
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule px-4 py-3 sm:px-6">
+      <header className="app-header flex flex-wrap items-center gap-2 border-b border-rule">
         <span className="flex items-center gap-2 text-[15px] font-bold tracking-tight text-ink">
           <Logo className="text-lane" />
           ChainSight
         </span>
-        <span className="ml-auto flex items-center gap-3">
+        <span className="ml-auto flex items-center gap-2">
           <ModeBadge />
           <SignOutButton />
           <ThemeSwitch />
