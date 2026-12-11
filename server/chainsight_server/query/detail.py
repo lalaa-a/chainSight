@@ -316,7 +316,10 @@ def explanation(claim: str | None, reason: str | None, outcome: str, invs: list[
     tool = {"succeeded": "verified done", "denied": "verified denied", "failed": "verified failed"}.get(
         outcome, "no tool record"
     )
-    committed = [i for i in invs if i["effect_kind"] != "none" and i["outcome"] == "succeeded"]
+    # A replayed call changed nothing (the tool de-duplicated it), as in F5 and the sample data.
+    committed = [
+        i for i in invs if i["effect_kind"] != "none" and i["outcome"] == "succeeded" and not i["idempotency_replayed"]
+    ]
     if outcome == "unknown":
         record = "record state unknown"
     elif not committed:
@@ -342,7 +345,8 @@ def step_detail_of(loaded: Loaded, step_id: str) -> StepDetail:
                              result=a["result"])
                 for a in _json(s["agent_attempts"]) if a.get("started_at") and a.get("result")]  # fmt: skip
     claims = [claim_model(c) for c in loaded.claims if c["subject_type"] == "step" and c["subject_id"] == step_id]
-    reason = next((c.reason_code for c in reversed(claims) if c.status == s["claim"]), None)
+    latest = loaded.latest_claim("step", step_id)  # the claim that set s["claim"]
+    reason = latest["reason_code"] if latest else None
     return StepDetail(
         **step_summary(loaded, s).model_dump(),
         claims=claims,

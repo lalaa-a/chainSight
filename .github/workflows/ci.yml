@@ -1,5 +1,5 @@
 # Required checks (docs/plan/testing-strategy.md §8). Stages not built yet (SDK contract tests,
-# scenario replay through real SDKs, live-mode e2e) are added as their code lands.
+# scenario replay through real SDKs) are added as their code lands.
 name: ci
 
 on:
@@ -111,28 +111,26 @@ jobs:
       - name: Write deploy/.env
         run: |
           password=$(openssl rand -hex 16)
+          db_password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
+          echo "::add-mask::$db_password"
           {
-            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "POSTGRES_PASSWORD=$db_password"
             echo "CHAINSIGHT_ADMIN_EMAIL=ci@example.com"
             echo "CHAINSIGHT_ADMIN_PASSWORD=$password"
             echo "CHAINSIGHT_COOKIE_SECURE=false"
           } > deploy/.env
-          echo "CS_ADMIN_EMAIL=ci@example.com" >> "$GITHUB_ENV"
-          echo "CS_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
       - run: docker compose -f deploy/docker-compose.yml up -d --build --wait
       # send_scenarios.py reuses the server test suite's event builders.
       - run: uv python install 3.12 && uv sync --locked --python 3.12
         working-directory: server
       - run: npm ci && npx playwright install --with-deps chromium
         working-directory: web
-      - run: npm run test:e2e:live
+      # Only this step sees the admin password. No trace upload: traces hold the password and the new keys.
+      - name: npm run test:e2e:live
         working-directory: web
+        run: |
+          export CS_ADMIN_EMAIL=ci@example.com
+          CS_ADMIN_PASSWORD=$(sed -n 's/^CHAINSIGHT_ADMIN_PASSWORD=//p' ../deploy/.env) npm run test:e2e:live
       - if: failure()
         run: docker compose -f deploy/docker-compose.yml logs --no-color --tail 200
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-live-traces
-          path: web/test-results/
-          retention-days: 7

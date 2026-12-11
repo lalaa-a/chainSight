@@ -51,7 +51,7 @@ test("create a project and keys, send S1, read the settled run", async ({ page }
   const { trace_id: traceId } = JSON.parse(stdout.trim().split("\n").at(-1)!) as { trace_id: string };
 
   // Setup fills in as events arrive (it refreshes itself until an agent and a tool are seen).
-  await expect(page.getByText("orders-db", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("1 tool reporting")).toBeVisible({ timeout: 30_000 });
 
   // The run settles after the project's settle window; the run page refreshes itself until then.
   await page.goto(`/p/${slug}/runs/${traceId}`);

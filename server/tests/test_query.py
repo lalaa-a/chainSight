@@ -245,6 +245,11 @@ async def test_a_hex_looking_word_with_capitals_searches_labels(client, db, sign
          [{"effect_kind": "update", "outcome": "succeeded", "version_before": 5, "version_after": 6},
           {"effect_kind": "update", "outcome": "succeeded", "version_before": 6, "version_after": 7}],
          "No claim, verified done, record changed twice (v5 → v7)."),  # S4
+        ("completed", None, "succeeded",
+         [{"effect_kind": "update", "outcome": "succeeded", "version_before": 7, "version_after": 8},
+          {"effect_kind": "update", "outcome": "succeeded", "version_before": 7, "version_after": 8,
+           "idempotency_replayed": True}],
+         "Claimed done, verified done, record changed (v7 → v8)."),  # a retry the tool de-duplicated
         ("running", None, "failed", [{"effect_kind": "none", "outcome": "failed"}],
          "Still running, verified failed, record unchanged."),
     ],
@@ -252,4 +257,5 @@ async def test_a_hex_looking_word_with_capitals_searches_labels(client, db, sign
 def test_explanation_follows_the_ui_spec_sentence(claim, reason, outcome, invs, sentence) -> None:
     from chainsight_server.query.detail import explanation
 
+    invs = [{"idempotency_replayed": False, **i} for i in invs]
     assert explanation(claim, reason, outcome, invs) == sentence
