@@ -34,7 +34,7 @@ export function SignOutButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="h-(--control-height) whitespace-nowrap rounded-md px-2.5 text-[13px] font-semibold text-ink-2 hover:text-ink hover:inset-ring hover:inset-ring-ink-3"
+        className="h-(--control-height) whitespace-nowrap rounded-md px-2.5 text-[13px] font-semibold text-ink-2 hover:bg-bad-bg hover:text-bad hover:inset-ring hover:inset-ring-bad"
       >
         Sign out
       </button>
