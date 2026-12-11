@@ -26,6 +26,9 @@ class Salt:
     def fp(self, secret_digest: bytes) -> str:
         return "fp_" + hmac.new(self.key, secret_digest, hashlib.sha256).hexdigest()[:20]
 
+    def key_hash(self, key_digest: bytes) -> str:
+        return hmac.new(self.key, b"idempotency:" + key_digest, hashlib.sha256).hexdigest()
+
     def principal(self, subject_digest: bytes) -> str:
         return "u_" + hmac.new(self.key, subject_digest, hashlib.sha256).hexdigest()[:12]
 
@@ -46,6 +49,16 @@ class PendingPrincipal:
         return "PendingPrincipal(...)"
 
 
+@dataclass(frozen=True)
+class PendingKeyHash:
+    """An idempotency key, keyed like a fingerprint but full length (64 hex), as ingest-api §8 expects."""
+
+    digest: bytes
+
+    def __repr__(self) -> str:
+        return "PendingKeyHash(...)"
+
+
 class _SaltEpoch:
     def __repr__(self) -> str:
         return "SALT_EPOCH"
@@ -62,6 +75,8 @@ def resolve(value: Any, salt: Salt) -> Any:
         return [resolve(v, salt) for v in value]
     if isinstance(value, PendingFp):
         return salt.fp(value.digest)
+    if isinstance(value, PendingKeyHash):
+        return salt.key_hash(value.digest)
     if isinstance(value, PendingPrincipal):
         return salt.principal(value.digest)
     if value is SALT_EPOCH:

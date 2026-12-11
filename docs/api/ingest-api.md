@@ -483,7 +483,7 @@ Pydantic v2 models with `extra="forbid"` at every level, validated in strict mod
 | `aud`, `audience` | Strings of 1 to 128 characters; at most 16 entries |
 | `reason_code` | `^[a-z0-9_]{1,64}$` |
 | `a2a.*` ids | 1 to 128 characters, printable |
-| `idempotency_key_hash`, `idempotency.key_hash` | `^[0-9a-f]{64}$` (SHA-256 hex; the key itself never leaves the process) |
+| `idempotency_key_hash`, `idempotency.key_hash` | `^[0-9a-f]{64}$` (the SDKs send HMAC-SHA256 keyed with the project salt, so short keys cannot be guessed from the database; the key itself never leaves the process) |
 | `digest_after` | `^sha256:[0-9a-f]{64}$` |
 | `attempt` | Integer 1 to 100 |
 | `seq` | Integer 1 to 2^53 |

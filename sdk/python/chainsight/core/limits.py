@@ -23,15 +23,24 @@ ALIAS_MAX = 64
 TEXT_MAX = 128  # resource_ref, audience, A2A ids
 
 
+def _shape(value: object) -> str:
+    """Describe a rejected value without echoing it: it may be a credential passed by mistake."""
+    return (
+        f"got {type(value).__name__} of length {len(value)}"
+        if isinstance(value, str)
+        else f"got {type(value).__name__}"
+    )
+
+
 def name(value: str, what: str = "name") -> str:
     if not isinstance(value, str) or not NAME.fullmatch(value):
-        raise ValueError(f"{what} must match {NAME.pattern}: {value!r}")
+        raise ValueError(f"{what} must match {NAME.pattern} ({_shape(value)})")
     return value
 
 
 def operation(value: str) -> str:
     if not isinstance(value, str) or not OPERATION.fullmatch(value):
-        raise ValueError(f"operation must match {OPERATION.pattern}: {value!r}")
+        raise ValueError(f"operation must match {OPERATION.pattern} ({_shape(value)})")
     return value
 
 
@@ -39,7 +48,7 @@ def reason_code(value: str | None) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str) or not REASON_CODE.fullmatch(value):
-        raise ValueError(f"reason_code must match {REASON_CODE.pattern}: {value!r}")
+        raise ValueError(f"reason_code must match {REASON_CODE.pattern} ({_shape(value)})")
     return value
 
 

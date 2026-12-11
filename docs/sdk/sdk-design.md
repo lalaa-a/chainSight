@@ -2,7 +2,7 @@
 
 > **Status:** Draft for Round 2 · **Owner:** WS1
 
-Design for the Python SDK in `sdk/python/`. The core (§6) is implemented; the agent, tool and A2A surfaces follow. Everything marked **Proposed** is a choice made here, not settled elsewhere. Canonical inputs: [context-propagation.md](../architecture/context-propagation.md) (wire format), [domain-model.md](../architecture/domain-model.md) (names, enums), [findings-rules.md](../architecture/findings-rules.md) (scenarios S1–S7). Event wire schema and endpoints: [ingest-api.md](../api/ingest-api.md).
+Design for the Python SDK in `sdk/python/`. The core (§6) and the agent surface (§3.1) are implemented; the tool and A2A surfaces follow. Everything marked **Proposed** is a choice made here, not settled elsewhere. Canonical inputs: [context-propagation.md](../architecture/context-propagation.md) (wire format), [domain-model.md](../architecture/domain-model.md) (names, enums), [findings-rules.md](../architecture/findings-rules.md) (scenarios S1–S7). Event wire schema and endpoints: [ingest-api.md](../api/ingest-api.md).
 
 Decisions this design implements: [ADR-0002](../decisions/0002-observe-and-verify-only-fail-open.md) (observe only, fail open), [ADR-0004](../decisions/0004-context-propagation-a2a-metadata-and-w3c-headers.md) (context), [ADR-0005](../decisions/0005-credential-fingerprints-keyed-hmac.md) (fingerprints), [ADR-0006](../decisions/0006-role-scoped-ingest-keys.md) (role keys), [ADR-0013](../decisions/0013-metadata-only-privacy-model.md) (metadata only), [ADR-0014](../decisions/0014-one-python-package-two-sdk-surfaces.md) (one package, two surfaces).
 
@@ -55,23 +55,33 @@ Imports: `import chainsight as cs` (agent), `import chainsight.tool as cst` (too
 |---|---|---|
 | `cs.init(api_key, agent, ingest_url=None, *, disabled=None)` | Configure the process; fetch `GET /v1/sdk/config` (salt, limits) in the background | none |
 | `cs.instrument_a2a()` | Install the A2A client interceptor and the executor wrapper (§3.3) | `hop.sent`, `hop.received`, `claim.reported` |
-| `cs.start_run(principal=None, alias=None, entry_operation=None, label=None)` | Root agent only. Context manager; creates `trace_id` | `run.started` |
+| `cs.start_run(principal=None, alias=None, entry_operation="run", label=None, *, credential=None)` | Root agent only. Context manager (sync or async); creates `trace_id` and the root span. `credential` is the one the run acts with | `run.started` |
 | `cs.credential(value, scopes=None, kind="own")` | Wrap an opaque credential so the SDK knows its scopes; returns a handle that behaves as the string | none |
-| `cs.exchange(fn, subject_token, requested_scopes, *, method="rfc8693")` | Call the developer's exchange function, then record the result | `credential.exchanged` |
-| `cs.record_exchange(subject_token, requested_scopes, result_token, method="rfc8693")` | Record an exchange the developer already performed | `credential.exchanged` |
-| `with cs.step(tool, operation, resource_ref=None, idempotency_key=None) as s:` | One logical tool operation | `step.started`, `step.finished` per attempt |
+| `cs.exchange(fn, subject_token, requested_scopes, *, method="rfc8693", audience=None)` | Call `fn(subject_token, requested_scopes)` (sync or async), then record the result | `credential.exchanged` |
+| `cs.record_exchange(subject_token, requested_scopes, result_token, *, method, audience, granted_scopes)` | Record an exchange the developer already performed. `granted_scopes` is needed only for an opaque result | `credential.exchanged` |
+| `cs.hop(to_agent, credential=None, *, protocol="http", requested_scopes=None, message_id=None, context_id=None)` | An outbound hand-off; returns `headers` (HTTP) and `metadata` (A2A) to send with it. The A2A adapter calls it for you | `hop.sent` |
+| `with cs.serve(headers=None, *, metadata=None, credential=None, task_id=None, context_id=None):` | Handle an inbound call: context from A2A metadata first, then `traceparent`/`baggage`. The A2A adapter calls it for you | `hop.received` |
+| `cs.current_credential()` | The credential received for the current hop (or the run's) | none |
+| `with cs.step(tool, operation, resource_ref=None, idempotency_key=None, *, credential=None) as s:` | One logical tool operation; `credential` defaults to the one received | `step.started`, `step.finished` per attempt |
 | `s.attempt()` | Context manager for each try inside a step; same `step_id`, `attempt` increments | `step.started`/`step.finished` |
-| `cs.claim(status, subject=..., reason_code=None, claimed_effects=[])` | What this agent says happened | `claim.reported` |
-| `cs.http_client(**httpx_kwargs)` | `httpx.Client`/`AsyncClient` subclass that injects `traceparent` and `baggage` | none (the step emits) |
+| `cs.claim(status, subject=None, *, reason_code=None, claimed_effects=())` | What this agent says happened. `subject` may be a step handle | `claim.reported` |
+| `cs.http_client(**kw)`, `cs.async_http_client(**kw)` | `httpx.Client`/`AsyncClient` with event hooks that inject `traceparent` and `baggage` and note the step attempt's HTTP status | none (the step emits) |
+| `cs.headers()` | The same headers as a dict, for other HTTP libraries | none |
+
+`traceparent`/`baggage` carry the trace id, the agent chain and the pseudonymous `principal_ref` (and alias, if set). Pass `only_hosts={...}` to `cs.http_client` when the same client also calls APIs that are neither your agents nor your tools (an LLM API, for example), so no ChainSight context reaches them.
+| `cs.flush(timeout=5)`, `cs.shutdown()` | Send what is queued now (short scripts, tests); stop the exporter | none |
 
 Argument rules:
 
 - `status` is a `ClaimStatus` string: `running`, `completed`, `failed`, `indeterminate`.
-- `subject` is `("run", None)`, `("hop", hop_id)` or `("step", step_id)`; inside a `step` block the default is the current step.
+- `subject` is `("run", None)`, `("hop", hop_id)` or `("step", step_id)`; the default is the current step, else the hop being served, else the run.
 - `claimed_effects` is a list of `{tool, operation, resource_ref}`.
 - `exchange(...)` takes the developer's own callable so ChainSight never touches the identity provider; it measures nothing but the token result.
-- `step` accepts `idempotency_key` as a **value the developer already sends** to the tool; the SDK forwards only a keyed fingerprint of it, never the raw key (Proposed).
-- `s.attempt()` is optional: a `with cs.step(...)` block without it is attempt 1. On exception or timeout inside an attempt, `step.finished` is emitted with `response` = `timeout` or `error` and the exception is re-raised unchanged.
+- An exchange is sent when its token is first used: on `cs.hop` it carries that hop's `hop_id` (the hop it was made for, as in the S1 example); on a step, or never used before its run or served hop ends, it is sent with `hop_id: null`.
+- Without a `credential`, `start_run` and `serve` describe a stand-in with a random fingerprint and `kind: unknown` (the server requires a credential object; the random value matches nothing). `principal_ref` keys `principal`, else the credential's JWT `sub`, else the credential itself.
+- `hop.received` carries `parent_span_id: null`: the envelope names the hop, not the caller's parent span, and the server takes the hop's parent from `hop.sent`.
+- `step` accepts `idempotency_key` as a **value the developer already sends** to the tool; the SDK forwards only `HMAC-SHA256(salt, "idempotency:" + SHA-256(key))` as 64 hex, never the raw key; the tool SDK computes the same value from the `Idempotency-Key` header, so the two match.
+- `s.attempt()` is optional: attempt 1 begins with the step, so a `with cs.step(...)` block without it is attempt 1; the first `s.attempt()` is attempt 1 and later ones count up. On exception or timeout inside an attempt, `step.finished` is emitted with `response` = `timeout` or `error` and the exception is re-raised unchanged.
 
 ### 3.2 Tool surface
 
@@ -231,7 +241,7 @@ The tool does its own authorization with its own validator; `cst.inbound_scopes(
 
 ### 6.3 Credential classification
 
-Implements [context-propagation §6 and §7](../architecture/context-propagation.md#6-describing-a-credential). Per outbound call: compare `fp` with the inbound fingerprint of the current task; equal, and the receiver is not in the token's `aud` (or `aud` is unknown), means `forwarded`, while an inbound token presented to the party named in its audience is used as intended and is not forwarding. Then check whether it came from `exchange`/`record_exchange` or carries a JWT `act` claim (`exchanged`), then a `cs.credential(kind="own")` registration (`own`), else `unknown`. `shared` is derived on the server only. JWT decoding is `base64url` plus `json`, no signature check, and only `scope`/`scp`, `aud`, `act`, `exp` survive; `sub` feeds `principal_ref` at the root and is then dropped. The credential string is hashed (SHA-256) when first seen and then dropped; events in the queue carry a placeholder that the exporter replaces with `HMAC-SHA256(salt, digest)` when it sends the batch ([context-propagation §6](../architecture/context-propagation.md#6-describing-a-credential)).
+Implements [context-propagation §6 and §7](../architecture/context-propagation.md#6-describing-a-credential). Per outbound call to another agent: compare `fp` with the inbound fingerprint of the current task; equal, and the receiver is not in the token's `aud` (or `aud` is unknown), means `forwarded`, while an inbound token presented to the party named in its audience is used as intended and is not forwarding. Then check whether it came from `exchange`/`record_exchange` or carries a JWT `act` claim (`exchanged`), then a `cs.credential(kind="own")` registration (`own`), else `unknown`. `shared` is derived on the server only. Tool calls (`cs.step`) skip the forwarding test: presenting the token an agent received at a tool is its normal use, and the server re-checks forwarding on hops only (F2), so a step reports the credential's own kind (S1: `exchanged`). JWT decoding is `base64url` plus `json`, no signature check, and only `scope`/`scp`, `aud`, `act`, `exp` survive; `sub` feeds `principal_ref` at the root and is then dropped. The credential string is hashed (SHA-256) when first seen and then dropped; events in the queue carry a placeholder that the exporter replaces with `HMAC-SHA256(salt, digest)` when it sends the batch ([context-propagation §6](../architecture/context-propagation.md#6-describing-a-credential)).
 
 ### 6.4 Exporter
 
