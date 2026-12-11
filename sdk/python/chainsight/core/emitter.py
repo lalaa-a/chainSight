@@ -8,6 +8,7 @@ import itertools
 import os
 import secrets
 import threading
+import weakref
 from typing import Any, Literal, Protocol
 
 from .. import __version__
@@ -25,8 +26,13 @@ class Emitter:
     def __init__(self, kind: Literal["agent", "tool"], name: str, sink: Sink | None) -> None:
         self.kind = kind
         self.name = limits.name(name, f"{kind} name")
-        self.instance_id = f"{self.name[:40]}-{os.getpid()}-{secrets.token_hex(4)}"
         self.sink = sink
+        self._renew()
+        _live.add(self)
+
+    def _renew(self) -> None:
+        """A new instance (and seq from 1): at start and in a forked child, so workers never share one."""
+        self.instance_id = f"{self.name[:40]}-{os.getpid()}-{secrets.token_hex(4)}"
         self._seq = itertools.count(1)
         self._lock = threading.Lock()
 
@@ -54,3 +60,9 @@ class Emitter:
         }
         self.sink.enqueue(event)
         return event
+
+
+_live: "weakref.WeakSet[Emitter]" = weakref.WeakSet()
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=lambda: [e._renew() for e in list(_live)])

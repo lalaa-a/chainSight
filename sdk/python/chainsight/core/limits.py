@@ -24,13 +24,13 @@ TEXT_MAX = 128  # resource_ref, audience, A2A ids
 
 
 def name(value: str, what: str = "name") -> str:
-    if not isinstance(value, str) or not NAME.match(value):
+    if not isinstance(value, str) or not NAME.fullmatch(value):
         raise ValueError(f"{what} must match {NAME.pattern}: {value!r}")
     return value
 
 
 def operation(value: str) -> str:
-    if not isinstance(value, str) or not OPERATION.match(value):
+    if not isinstance(value, str) or not OPERATION.fullmatch(value):
         raise ValueError(f"operation must match {OPERATION.pattern}: {value!r}")
     return value
 
@@ -38,7 +38,7 @@ def operation(value: str) -> str:
 def reason_code(value: str | None) -> str | None:
     if value is None:
         return None
-    if not isinstance(value, str) or not REASON_CODE.match(value):
+    if not isinstance(value, str) or not REASON_CODE.fullmatch(value):
         raise ValueError(f"reason_code must match {REASON_CODE.pattern}: {value!r}")
     return value
 
@@ -56,7 +56,8 @@ def text(value: str | None, cap: int) -> str | None:
     """Free text (label, alias): control characters removed, clipped to ``cap``, None when empty."""
     if not isinstance(value, str):
         return None
-    value = _CONTROL.sub("", value).strip()[:cap]
+    value = value.encode("utf-8", "ignore").decode("utf-8")  # drops lone surrogates the server rejects
+    value = "".join(c for c in _CONTROL.sub("", value) if c.isprintable() or c == " ").strip()[:cap]
     return value or None
 
 
@@ -72,7 +73,7 @@ def scopes(values: object) -> list[str]:
         return []
     out: list[str] = []
     for v in values:
-        if isinstance(v, str) and SCOPE.match(v) and v not in out:
+        if isinstance(v, str) and SCOPE.fullmatch(v) and v not in out:
             out.append(v)
     return out[:SCOPES_MAX]
 
@@ -81,7 +82,16 @@ def names(values: object) -> list[str]:
     """Agent names that pass the rule, at most 16 (the last 16, so the nearest callers are kept)."""
     if not isinstance(values, list | tuple):
         return []
-    return [v for v in values if isinstance(v, str) and NAME.match(v)][-CHAIN_MAX:]
+    return [v for v in values if isinstance(v, str) and NAME.fullmatch(v)][-CHAIN_MAX:]
+
+
+def chain(values: object) -> list[str] | None:
+    """A received chain: None if any entry is invalid, else the last 16 names."""
+    if not isinstance(values, list | tuple) or not values or len(values) > 256:
+        return None
+    if not all(isinstance(v, str) and NAME.fullmatch(v) for v in values):
+        return None
+    return list(values)[-CHAIN_MAX:]
 
 
 def audiences(values: object) -> list[str]:

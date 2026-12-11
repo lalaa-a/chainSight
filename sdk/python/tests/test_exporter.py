@@ -180,3 +180,63 @@ def test_core_envelope_and_credential_pass_the_server_model():
     wire = validate(run_started(em))
     assert wire["data"]["inbound_credential"]["fp"].startswith("fp_")
     assert wire["emitter"]["sdk"].startswith("chainsight-python/")
+
+
+def test_a_batch_rejected_in_full_keeps_the_dropped_count(make):
+    fake = FakeIngest()
+    exp = make(fake)
+    exp.dropped = 4
+    orig = fake._handle
+
+    def reject_all(request):
+        r = orig(request)
+        if request.url.path == "/v1/events":
+            fake.batches.pop()
+            return httpx.Response(202, json={"accepted": 0, "duplicates": 0, "rejected": [{"index": 0, "reason": "x"}]})
+        return r
+
+    exp._http._transport = httpx.MockTransport(reject_all)
+    run_started(Emitter("agent", "a", exp))
+    assert exp.flush(2)
+    assert exp.dropped == 4
+
+
+def test_unencodable_events_are_dropped_and_counted(make):
+    fake = FakeIngest()
+    exp = make(fake)
+    em = Emitter("agent", "a", exp)
+    em.emit("claim.reported", trace_id=TRACE, span_id=ROOT, parent_span_id=None, data={"bad": object()})
+    run_started(em)
+    assert exp.flush(2)
+    assert len(fake.events) == 1 and exp.dropped == 0  # counted, then reported and reset by the 202
+
+
+def test_server_limits_are_clamped():
+    from chainsight.core.exporter import _parse_config
+
+    from .fake_ingest import SALT_B64
+
+    cfg = _parse_config({"fingerprint_salt": SALT_B64, "salt_epoch": 1, "limits": {"max_batch_events": 0}})
+    assert cfg.max_batch_events == 1
+
+
+@pytest.mark.skipif(not hasattr(__import__("os"), "fork"), reason="needs fork")
+def test_a_forked_child_exports_with_its_own_instance(make):
+    import os
+    import warnings
+
+    fake = FakeIngest()
+    exp = make(fake)
+    em = Emitter("agent", "a", exp)
+    run_started(em)
+    assert exp.flush(2)
+    parent_instance = em.instance_id
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)  # fork with threads: what prefork servers do
+        pid = os.fork()
+    if pid == 0:  # child: fresh thread, fresh instance, seq from 1
+        ok = em.instance_id != parent_instance and run_started(em)["seq"] == 1 and exp.flush(2)
+        ok = ok and fake.events[-1]["emitter"]["instance_id"] == em.instance_id
+        os._exit(0 if ok else 1)
+    _, status = os.waitpid(pid, 0)
+    assert os.waitstatus_to_exitcode(status) == 0

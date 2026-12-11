@@ -8,7 +8,7 @@ placeholder (``PendingFp``, ``PendingPrincipal``, ``SALT_EPOCH``) that ``resolve
 
 import hashlib
 import hmac
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -20,7 +20,7 @@ def digest(secret: str | bytes) -> bytes:
 
 @dataclass(frozen=True)
 class Salt:
-    key: bytes
+    key: bytes = field(repr=False)
     epoch: int
 
     def fp(self, secret_digest: bytes) -> str:
@@ -58,7 +58,7 @@ def resolve(value: Any, salt: Salt) -> Any:
     """A copy of an event (or any part of one) with every placeholder replaced."""
     if isinstance(value, dict):
         return {k: resolve(v, salt) for k, v in value.items()}
-    if isinstance(value, list):
+    if isinstance(value, list | tuple):
         return [resolve(v, salt) for v in value]
     if isinstance(value, PendingFp):
         return salt.fp(value.digest)

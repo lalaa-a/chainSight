@@ -82,15 +82,14 @@ def parse_envelope(value: object) -> Received | None:
     try:
         if len(json.dumps(value, separators=(",", ":"))) > ENVELOPE_MAX_BYTES:
             return None
-    except (TypeError, ValueError):
+    except Exception:  # unserialisable or hostile (deep nesting): missing context
         return None
-    if value.get("v") != ENVELOPE_VERSION:  # a different major version is missing context (§2)
+    version = value.get("v")
+    if type(version) is not int or version != ENVELOPE_VERSION:  # another major version is missing context
         return None
-    trace, hop, chain = value.get("trace_id"), value.get("hop_id"), value.get("chain")
-    if not is_trace_id(trace) or not is_span_id(hop) or not isinstance(chain, list):
-        return None
-    names = limits.names(chain)
-    if not names or len(names) != len(chain):
+    trace, hop = value.get("trace_id"), value.get("hop_id")
+    names = limits.chain(value.get("chain"))
+    if not is_trace_id(trace) or not is_span_id(hop) or names is None:
         return None
     return Received(trace, hop, tuple(names), _principal(value.get("principal_ref")),
                     limits.text(value.get("principal_alias"), limits.ALIAS_MAX))  # fmt: skip
@@ -119,7 +118,14 @@ def parse_http(headers: Any) -> Received | None:
         if not parent or not baggage:
             return None
         parts = parent.strip().split("-")
-        if len(parts) != 4 or parts[0] == "ff" or not is_trace_id(parts[1]) or not is_span_id(parts[2]):
+        # W3C: version 00 has exactly four fields; later versions may append more
+        if (
+            len(parts) < 4
+            or (parts[0] == "00" and len(parts) != 4)
+            or parts[0] == "ff"
+            or not is_trace_id(parts[1])
+            or not is_span_id(parts[2])
+        ):
             return None
         members: dict[str, str] = {}
         for item in baggage.split(","):
@@ -128,9 +134,8 @@ def parse_http(headers: Any) -> Received | None:
                 members[key.strip()] = unquote(val.split(";")[0].strip())
         if members.get("cs.v") != str(ENVELOPE_VERSION):
             return None
-        chain = members.get("cs.chain", "").split(">")
-        names = limits.names(chain)
-        if not names or len(names) != len(chain):
+        names = limits.chain(members.get("cs.chain", "").split(">"))
+        if names is None:
             return None
         attempt = members.get("cs.attempt", "1")
         attempt_n = int(attempt) if attempt.isdigit() and 1 <= int(attempt) <= 100 else 1
@@ -143,16 +148,20 @@ def parse_http(headers: Any) -> Received | None:
 def _get(headers: Any, name: str) -> str | None:
     if headers is None:
         return None
+    if hasattr(headers, "get_list"):  # httpx and Starlette headers keep repeated values apart
+        values = headers.get_list(name)
+        return ",".join(values) if values else None
     if hasattr(headers, "get"):
         value = headers.get(name) or headers.get(name.title())
         if isinstance(value, bytes):
             value = value.decode("latin-1")
         return value if isinstance(value, str) else None
-    for key, value in headers:  # ASGI: list of (bytes, bytes)
+    found = []
+    for key, value in headers:  # ASGI: list of (bytes, bytes); repeated headers are joined
         k = key.decode("latin-1") if isinstance(key, bytes) else key
         if k.lower() == name:
-            return value.decode("latin-1") if isinstance(value, bytes) else value
-    return None
+            found.append(value.decode("latin-1") if isinstance(value, bytes) else value)
+    return ",".join(found) if found else None
 
 
 def _principal(value: object) -> str | None:

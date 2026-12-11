@@ -25,13 +25,15 @@ def decode(token: str) -> Claims | None:
     """The claims of a JWT, or None when the value is not a JWT (an opaque credential)."""
     if token.lower().startswith("bearer "):
         token = token[7:]
+    if len(token) > 16 * 1024:  # far beyond any real token; not worth decoding
+        return None
     parts = token.split(".")
     if len(parts) != 3 or not parts[1]:
         return None
     try:
         padded = parts[1] + "=" * (-len(parts[1]) % 4)
         payload = json.loads(base64.urlsafe_b64decode(padded))
-    except (ValueError, TypeError):
+    except Exception:  # malformed or hostile (deep nesting): treat as opaque
         return None
     if not isinstance(payload, dict):
         return None

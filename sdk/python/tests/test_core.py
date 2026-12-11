@@ -158,3 +158,47 @@ def test_http_headers_round_trip():
 ])  # fmt: skip
 def test_malformed_http_context_is_missing(headers):
     assert context.parse_http(headers) is None
+
+
+# --- review follow-ups ---------------------------------------------------------------------
+
+
+def test_trailing_newlines_fail_the_rules():
+    from chainsight.core import limits
+
+    with pytest.raises(ValueError):
+        limits.name("billing-agent\n")
+    assert limits.scopes(["orders:read\n", "ok"]) == ["ok"]
+    assert limits.text("ops\udc80 team\x07", 64) == "ops team"
+
+
+def test_hostile_inputs_are_missing_context_not_errors():
+    nested: dict = {}
+    for _ in range(5000):
+        nested = {"a": nested}
+    assert context.parse_envelope({"v": 1, "x": nested}) is None
+    assert context.parse_envelope(context.envelope(TRACE, HOP, ["a"], None, None) | {"v": True}) is None
+    deep = "[" * 100_000 + "]" * 100_000
+    token = "e30." + base64.urlsafe_b64encode(deep.encode()).decode().rstrip("=") + ".s"
+    assert jwt.decode(token) is None
+    long = context.envelope(TRACE, HOP, [f"a{i}" for i in range(20)], None, None)
+    assert len(context.parse_envelope(long).chain) == 16  # the nearest 16 callers are kept
+
+
+def test_nothing_secret_in_reprs():
+    from chainsight.core import config
+
+    reg = Registry()
+    view = reg.view(make_jwt({"sub": "alice", "scope": "x"}))
+    salt = fingerprint.Salt(b"topsecretsalt-32-bytes-long-xxxx", 1)
+    cfg = config.load(api_key="csk_agent_SECRET", ingest_url="http://x")
+    text = repr(view) + repr(salt) + repr(cfg)
+    assert "SECRET" not in text and "topsecret" not in text and "digest" not in text
+
+
+def test_repeated_baggage_headers_are_joined():
+    import httpx
+
+    h = context.http_headers(TRACE, HOP, ["a"], None, None)
+    multi = httpx.Headers([("traceparent", h["traceparent"]), ("baggage", "vendor=1"), ("baggage", h["baggage"])])
+    assert context.parse_http(multi) is not None

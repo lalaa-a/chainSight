@@ -11,13 +11,16 @@ import atexit
 import base64
 import gzip
 import json
+import os
 import random
 import threading
 import time
+import weakref
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -28,6 +31,7 @@ from .fingerprint import Salt, resolve
 MAX_BATCH_EVENTS = 500
 MAX_BATCH_BYTES = 512 * 1024
 MAX_EVENT_BYTES = 16 * 1024
+MAX_RAW_BATCH_BYTES = 3 * 1024 * 1024  # the server refuses over 4 MB once decompressed (ingest-api §5)
 BACKOFF_BASE_S = 0.5
 BACKOFF_CAP_S = 30.0
 MAX_ATTEMPTS = 6
@@ -48,26 +52,45 @@ class Exporter:
     def __init__(self, cfg: Config, user_agent: str, *, transport: httpx.BaseTransport | None = None,
                  sleep: Callable[[float], None] | None = None) -> None:  # fmt: skip
         self.cfg = cfg
+        self._user_agent, self._transport, self._sleep_fn = user_agent, transport, sleep
+        url = urlsplit(cfg.ingest_url)
+        if url.scheme != "https" and url.hostname not in ("localhost", "127.0.0.1", "::1"):
+            guard.warn_once("plain-http", "chainsight: sending the API key over plain HTTP to %s", url.hostname)
+        self._start()
+        _live.add(self)
+        atexit.register(self.shutdown)
+
+    def _start(self) -> None:
+        cfg = self.cfg
         self._queue: deque[dict[str, Any]] = deque()
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._idle = threading.Condition(self._lock)
         self._in_flight = 0
+        self._unsent = 0  # events of the batch in hand not yet sent, counted as dropped on failure
         self.dropped = 0  # events lost since the last accepted batch
         self.server: ServerConfig | None = None
         self._config_wait = 0.0
         self._config_next = 0.0
-        self._sleep = sleep or self._stop.wait
+        self._sleep = self._sleep_fn or self._stop.wait
         self._http = httpx.Client(
             base_url=cfg.ingest_url,
             timeout=httpx.Timeout(cfg.timeout_s, connect=min(2.0, cfg.timeout_s)),
-            headers={"Authorization": f"Bearer {cfg.api_key}", "User-Agent": user_agent},
-            transport=transport,
+            headers={"Authorization": f"Bearer {cfg.api_key or ''}", "User-Agent": self._user_agent},
+            transport=self._transport,
         )
         self._thread = threading.Thread(target=self._run, name="chainsight-exporter", daemon=True)
         self._thread.start()
-        atexit.register(self.shutdown)
+
+    def _after_fork(self) -> None:
+        """In a forked child the thread is gone and the locks may be held: start afresh.
+
+        The parent's queued events stay with the parent. The salt is kept (same project).
+        """
+        server, self.server = self.server, None
+        self._start()
+        self.server = server
 
     # --- hot path ------------------------------------------------------------------------
 
@@ -132,6 +155,10 @@ class Exporter:
                 self._in_flight = n
             try:
                 self._send_all(batch)
+            except Exception as exc:  # whatever is left of the batch is lost: count it
+                guard.warn_once("export", "chainsight: export failed: %s: %s", type(exc).__name__, exc)
+                with self._lock:
+                    self.dropped += self._unsent
             finally:
                 with self._lock:
                     self._in_flight = 0
@@ -155,26 +182,36 @@ class Exporter:
 
     def _send_all(self, batch: list[dict[str, Any]]) -> None:
         assert self.server is not None
+        self._unsent = len(batch)
         bodies: list[bytes] = []
         for e in batch:
-            raw = json.dumps(resolve(e, self.server.salt), separators=(",", ":")).encode()
-            if len(raw) > self.server.max_event_bytes:
+            try:
+                raw = json.dumps(resolve(e, self.server.salt), separators=(",", ":")).encode()
+            except Exception as exc:
+                guard.warn_once("serialise", "chainsight: an event could not be encoded and was dropped: %s", exc)
+                raw = b""
+            if not raw or len(raw) > self.server.max_event_bytes:
                 guard.warn_once("event-size", "chainsight: a %s event over %d bytes was dropped",
                                 e.get("type"), self.server.max_event_bytes)  # fmt: skip
                 with self._lock:
                     self.dropped += 1
                 continue
+            self._unsent -= 1
             bodies.append(raw)
+        self._unsent = len(bodies)
         for chunk in self._chunks(bodies):
             self._send(chunk)
+            self._unsent -= chunk[0]
 
     def _chunks(self, bodies: list[bytes]):
         """Split so every gzip body stays under the byte cap."""
         pending = [bodies] if bodies else []
         while pending:
             part = pending.pop(0)
-            payload = gzip.compress(b'{"events":[' + b",".join(part) + b"]}")
-            if len(payload) <= self.server.max_batch_bytes or len(part) == 1:
+            raw = b'{"events":[' + b",".join(part) + b"]}"
+            payload = gzip.compress(raw)
+            fits = len(payload) <= self.server.max_batch_bytes and len(raw) <= MAX_RAW_BATCH_BYTES
+            if fits or len(part) == 1:
                 yield len(part), payload
             else:
                 mid = len(part) // 2
@@ -192,9 +229,9 @@ class Exporter:
             try:
                 r = self._http.post("/v1/events", content=payload, headers=headers)
                 if r.status_code < 300:
-                    with self._lock:
-                        self.dropped -= dropped
-                    self._log_rejected(r)
+                    if self._stored_any(r, count):  # an all-rejected batch records no gap (ingest-api §5)
+                        with self._lock:
+                            self.dropped -= dropped
                     return
                 if r.status_code != 429 and r.status_code < 500:
                     # 400, 401, 403, 413: resending the same batch cannot succeed (ingest-api §5)
@@ -204,7 +241,7 @@ class Exporter:
                         self.dropped += count
                     return
                 retry_after = _retry_after(r.headers.get("Retry-After"))
-            except httpx.HTTPError as exc:
+            except httpx.TransportError as exc:
                 guard.warn_once("network", "chainsight: ingest unreachable (%s); retrying", type(exc).__name__)
             if attempt == MAX_ATTEMPTS or self._stop.is_set():
                 break
@@ -213,24 +250,35 @@ class Exporter:
         with self._lock:  # gave up: the events are lost, which the next batch reports as a gap
             self.dropped += count
 
-    def _log_rejected(self, r: httpx.Response) -> None:
+    def _stored_any(self, r: httpx.Response, count: int) -> bool:
+        """Log rejections; True unless every event in the batch was rejected."""
         try:
-            rejected = r.json().get("rejected") or []
-        except ValueError:
-            return
-        for item in rejected:
-            reason = str(item.get("reason", ""))
-            guard.warn_once("rejected:" + reason.split(":")[0], "chainsight: ingest rejected an event: %s", reason)
+            body = r.json()
+            rejected = body.get("rejected") or [] if isinstance(body, dict) else []
+            for item in rejected:
+                reason = str(item.get("reason", "")) if isinstance(item, dict) else ""
+                guard.warn_once("rejected:" + reason.split(":")[0], "chainsight: ingest rejected an event: %s",
+                                reason)  # fmt: skip
+            return len(rejected) < count
+        except Exception:
+            return True
 
 
 def _parse_config(body: dict[str, Any]) -> ServerConfig:
     limits = body.get("limits") or {}
+
+    def limit(key: str, cap: int, floor: int) -> int:
+        return max(floor, min(cap, int(limits.get(key, cap))))
+
+    salt = base64.b64decode(body["fingerprint_salt"], validate=True)
+    if len(salt) < 16:
+        raise ValueError("fingerprint salt too short")
     return ServerConfig(
         project=str(body.get("project", "")),
-        salt=Salt(base64.b64decode(body["fingerprint_salt"]), int(body["salt_epoch"])),
-        max_batch_events=min(MAX_BATCH_EVENTS, int(limits.get("max_batch_events", MAX_BATCH_EVENTS))),
-        max_batch_bytes=min(MAX_BATCH_BYTES, int(limits.get("max_batch_bytes_gzip", MAX_BATCH_BYTES))),
-        max_event_bytes=min(MAX_EVENT_BYTES, int(limits.get("max_event_bytes", MAX_EVENT_BYTES))),
+        salt=Salt(salt, max(1, int(body["salt_epoch"]))),
+        max_batch_events=limit("max_batch_events", MAX_BATCH_EVENTS, 1),
+        max_batch_bytes=limit("max_batch_bytes_gzip", MAX_BATCH_BYTES, 1024),
+        max_event_bytes=limit("max_event_bytes", MAX_EVENT_BYTES, 1024),
     )
 
 
@@ -239,3 +287,16 @@ def _retry_after(value: str | None) -> float | None:
         return max(0.0, float(value)) if value else None
     except ValueError:
         return None
+
+
+_live: "weakref.WeakSet[Exporter]" = weakref.WeakSet()
+
+
+def _restart_in_child() -> None:
+    for exporter in list(_live):
+        if not exporter._stop.is_set():
+            exporter._after_fork()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_restart_in_child)

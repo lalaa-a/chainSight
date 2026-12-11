@@ -7,7 +7,7 @@ is the string (so it can be put in a header), but its ``repr`` never shows the v
 
 import threading
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from . import jwt, limits
@@ -38,13 +38,13 @@ class Credential(str):
 class View:
     """What ChainSight keeps about one credential. ``digest`` never leaves the process."""
 
-    digest: bytes
+    digest: bytes = field(repr=False)
     scopes: tuple[str, ...]
     scope_source: Literal["jwt", "declared", "unknown"]
     aud: tuple[str, ...]
     act_chain: tuple[str, ...]
     expires_at: str | None
-    subject_digest: bytes | None  # the JWT `sub`, for principal_ref at the root only
+    subject_digest: bytes | None = field(repr=False)  # the JWT `sub`, for principal_ref at the root only
 
     def event(self, kind: Kind) -> dict[str, Any]:
         """The wire object, with a fingerprint placeholder resolved when the batch is sent."""
