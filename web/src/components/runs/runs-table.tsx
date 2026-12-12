@@ -119,16 +119,16 @@ export function RunsTable({ project, runs, finding }: {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-rule bg-paper md:flex md:min-h-0 md:flex-1 md:flex-col">
+    <div className="overflow-hidden rounded-xl border border-rule bg-paper md:flex md:min-h-0 md:flex-initial md:flex-col">
       <div
         role="region"
         aria-label="Runs table"
         tabIndex={0}
-        className="overflow-x-auto focus-visible:-outline-offset-2 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:[scroll-padding-top:2.5rem] md:[scrollbar-gutter:stable]"
+        className="relative overflow-x-auto focus-visible:-outline-offset-2 md:min-h-0 md:flex-initial md:overflow-y-auto md:overscroll-contain md:[scroll-padding-top:2.5rem] md:[scrollbar-gutter:stable]"
       >
         <table className="w-full min-w-[920px] border-separate border-spacing-0">
           <caption className="sr-only">Runs, most urgent first. Each row opens the run. Column headers sort the list.</caption>
-          <thead className="bg-paper md:sticky md:top-0 md:z-[1] [&_th]:border-b [&_th]:border-rule">
+          <thead className="bg-paper md:[&_th]:sticky md:[&_th]:top-0 md:[&_th]:z-[1] [&_th]:bg-paper [&_th]:border-b [&_th]:border-rule">
             <tr>
               <SortHeader label="Status" sortKey="status" sort={sort} onSort={onSort} />
               <SortHeader label="Run" sortKey="run" sort={sort} onSort={onSort} />
