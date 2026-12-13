@@ -19,8 +19,14 @@ export function day(isoString: string): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
-export function dateTime(isoString: string): string {
-  return `${day(isoString)}, ${time(isoString, false)} UTC`;
+export function dayWithYear(isoString: string): string {
+  const d = new Date(isoString);
+  return `${day(isoString)} ${d.getUTCFullYear()}`;
+}
+
+/** One UTC format for detail views: "6 Dec 2026, 09:12 UTC". */
+export function dateTime(isoString: string, withSeconds = false): string {
+  return `${dayWithYear(isoString)}, ${time(isoString, withSeconds)} UTC`;
 }
 
 export function duration(ms: number | null): string {

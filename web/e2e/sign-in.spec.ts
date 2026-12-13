@@ -25,9 +25,12 @@ for (const next of ["//example.com", "/\\example.com", "/\t/example.com", "/.//e
   });
 }
 
-test("sign out ends the session", async ({ page }) => {
+test("sign out asks first, then ends the session", async ({ page }) => {
   await signIn(page, "/p/acme-support/runs");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/p/acme-support/runs");
   await expect(page).toHaveURL(/\/login\?next=/);

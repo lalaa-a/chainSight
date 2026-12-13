@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { api } from "@/lib/api/client";
 import { IconMatrix, IconPlug, IconRuns, IconSliders, Logo } from "../icons";
 import { NavLink } from "./nav-link";
-import { ThemeSwitch } from "./theme-switch";
 
 export async function Sidebar({ params }: { params: Promise<{ project: string }> }) {
   const { project } = await params;
@@ -30,7 +29,7 @@ export async function Sidebar({ params }: { params: Promise<{ project: string }>
               {attention > 0 && (
                 <span className="ml-auto rounded-full bg-bad-bg px-1.5 text-[11.5px] font-semibold text-bad">
                   {attention}
-                  <span className="sr-only"> need attention</span>
+                  <span className="sr-only"> need Attention</span>
                 </span>
               )}
             </NavLink>
@@ -67,7 +66,6 @@ export function SidebarFrame({ children }: { children?: ReactNode }) {
         ChainSight
       </Link>
       {children}
-      <ThemeSwitch className="ml-auto lg:ml-2.5 lg:mt-auto lg:self-start" />
     </aside>
   );
 }

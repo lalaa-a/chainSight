@@ -1,4 +1,7 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   BYPASS_DY,
   TOOL_ICON_DX,
@@ -39,21 +42,52 @@ const OUTCOME_TEXT: Record<StepOutcome, string> = {
   failed: "fill-bad",
   unknown: "fill-unk",
 };
+const COLUMN_USES_Y = 84;
+const COLUMN_USES_TEXT_HEIGHT = 14;
+const AGENT_HEADER_BOTTOM = COLUMN_USES_Y + COLUMN_USES_TEXT_HEIGHT;
+const HOP_HEADER_CLEARANCE = 8;
+const HOP_BAND_PADDING = 4;
+const HOP_CHIP_TOP = 26;
+const HOP_CHIP_HEIGHT = 44;
+const HOP_TOOLTIP_GAP = 8;
+const HOP_TOOLTIP_HEIGHT = 88;
 
 /**
  * Authority as a metro map: scopes are lines running from the user through
  * each agent to the tool. See lib/authority-map.ts for the model.
  */
 export function AuthorityMap({ model: m, running }: { model: AuthorityMapModel; running: boolean }) {
+  const params = useSearchParams();
+  const selectedStep = params.get("step");
+  const selectedHop = selectedStep ? null : params.get("hop");
+  const [hoveredHopId, setHoveredHopId] = useState<string | null>(null);
+  const [focusedHopId, setFocusedHopId] = useState<string | null>(null);
+  const [tooltipHopId, setTooltipHopId] = useState<string | null>(null);
+  const tooltipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hopTop = Math.max(m.laneTop - HOP_BAND_PADDING, AGENT_HEADER_BOTTOM + HOP_HEADER_CLEARANCE);
   const railTop = m.laneTop - 20;
   const railHeight = m.laneBottom - m.laneTop + 40;
+  useEffect(() => () => {
+    if (tooltipTimer.current) clearTimeout(tooltipTimer.current);
+  }, []);
   return (
     <figure className="m-0">
+      <figcaption className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-rule-2 pb-3">
+        <span className="text-[13px] text-ink-2">Select a highlighted hop or tool record for details</span>
+        <details className="ml-auto max-w-full">
+          <summary className="cursor-pointer rounded text-right text-[13px] font-semibold text-link">Legend</summary>
+          <Legend bypass={m.bypasses.length > 0} />
+        </details>
+      </figcaption>
       <div className="relative overflow-x-auto">
         <svg
-          viewBox={`0 0 ${m.width} ${m.height}`}
+          viewBox={`0 0 ${m.width} ${Math.max(
+            m.height,
+            m.laneBottom + HOP_CHIP_TOP + HOP_CHIP_HEIGHT + HOP_TOOLTIP_GAP + HOP_TOOLTIP_HEIGHT,
+          )}`}
           width="100%"
-          className="block min-w-[820px]"
+          className="block"
+          style={{ minWidth: m.width }}
           role="group"
           aria-label="Authority map: which scopes travelled from the user through each agent to the tool, and what the tool recorded"
         >
@@ -75,6 +109,35 @@ export function AuthorityMap({ model: m, running }: { model: AuthorityMapModel; 
                 tool records
               </text>
             </g>
+          ))}
+
+          {/* The card opens a representative record; each node opens its own record. */}
+          {m.tools.map((tool) => {
+            const first = m.cells.find((cell) => cell.x === tool.x);
+            if (!first) return null;
+            return (
+              <DrawerLink key={tool.name} kind="step" id={first.stepId} pressed={selectedStep === first.stepId}
+                className="map-target" label={`${tool.name} tool records. Open ${first.operation} details.`}>
+                <rect x={tool.x + 1} y={5} width={tool.width - 2} height={m.laneBottom + 28} rx={14} className="map-hit" />
+                <path d={`M ${tool.x + tool.width - 24} 19 l4 4 -4 4`} className="fill-none stroke-link" strokeWidth={2} />
+              </DrawerLink>
+            );
+          })}
+
+          {/* Hop tint sits behind every lane, node and label. */}
+          {m.hops.map((hop) => (
+            <rect
+              key={hop.hopId}
+              x={hop.x1}
+              y={hopTop}
+              width={hop.x2 - hop.x1}
+              height={m.laneBottom + HOP_CHIP_TOP + HOP_CHIP_HEIGHT + HOP_BAND_PADDING - hopTop}
+              rx={8}
+              className="map-highlight"
+              data-active={hoveredHopId === hop.hopId || focusedHopId === hop.hopId ? "true" : undefined}
+              data-selected={selectedHop === hop.hopId ? "true" : undefined}
+              data-focused={focusedHopId === hop.hopId ? "true" : undefined}
+            />
           ))}
 
           {/* Lane guides and labels */}
@@ -162,23 +225,53 @@ export function AuthorityMap({ model: m, running }: { model: AuthorityMapModel; 
             <Station key={s.key} station={s} />
           ))}
 
+          {m.cells.map((c) => (
+            <ToolCell key={c.key} cell={c} running={running} selected={selectedStep === c.stepId} />
+          ))}
+
           {m.columns.map((c) => (
             <ColumnHead key={c.key} column={c} running={running} />
           ))}
 
-          {m.cells.map((c) => (
-            <ToolCell key={c.key} cell={c} />
+          {m.hops.map((h) => (
+            <g
+              key={h.hopId}
+              className="map-hop"
+              data-active={hoveredHopId === h.hopId || focusedHopId === h.hopId ? "true" : undefined}
+              data-selected={selectedHop === h.hopId ? "true" : undefined}
+              data-tooltip={tooltipHopId === h.hopId ? "true" : undefined}
+              onPointerEnter={() => {
+                setHoveredHopId(h.hopId);
+                setTooltipHopId(null);
+                if (tooltipTimer.current) clearTimeout(tooltipTimer.current);
+                tooltipTimer.current = setTimeout(() => setTooltipHopId(h.hopId), 150);
+              }}
+              onPointerLeave={() => {
+                setHoveredHopId(null);
+                if (tooltipTimer.current) clearTimeout(tooltipTimer.current);
+                if (focusedHopId !== h.hopId) {
+                  tooltipTimer.current = setTimeout(() => setTooltipHopId((current) => current === h.hopId ? null : current), 250);
+                }
+              }}
+              onFocus={() => {
+                setFocusedHopId(h.hopId);
+                if (tooltipTimer.current) clearTimeout(tooltipTimer.current);
+                setTooltipHopId(h.hopId);
+              }}
+              onBlur={() => {
+                setFocusedHopId(null);
+                if (hoveredHopId !== h.hopId) {
+                  if (tooltipTimer.current) clearTimeout(tooltipTimer.current);
+                  tooltipTimer.current = setTimeout(() => setTooltipHopId((current) => current === h.hopId ? null : current), 250);
+                }
+              }}
+            >
+              <HopBand hop={h} top={hopTop} bottom={m.laneBottom} width={m.width} selected={selectedHop === h.hopId} />
+            </g>
           ))}
 
-          {/* Hops last, so the whole band between two agents is one target. */}
-          {m.hops.map((h) => (
-            <HopBand key={h.hopId} hop={h} top={m.laneTop - 26} bottom={m.laneBottom} />
-          ))}
         </svg>
       </div>
-      <figcaption className="mt-3 border-t border-rule-2 pt-3">
-        <Legend bypass={m.bypasses.length > 0} />
-      </figcaption>
     </figure>
   );
 }
@@ -228,7 +321,8 @@ function ColumnHead({ column: c, running }: { column: MapColumn; running: boolea
   }
   const label = c.claim ? CLAIM_LABEL[c.claim] : "no claim";
   const pending = running && c.claim === "running";
-  const verdict = pending ? null : c.verdict;
+  // No verdict reads as final before the run settles (domain-model §4); the steps table carries the provisional one.
+  const verdict = running ? null : c.verdict;
   const w = 22 + label.length * 6.6;
   const kinds = c.credentialKinds;
   const risky = kinds.some((k) => k === "forwarded" || k === "shared");
@@ -260,7 +354,7 @@ function ColumnHead({ column: c, running }: { column: MapColumn; running: boolea
         {pending ? "pending" : verdict ? VERDICT_WORDS[verdict] : ""}
       </text>
       {kinds.length > 0 && (
-        <text x={c.x} y={84} textAnchor="middle" className={cx("text-[11.5px]", risky ? "fill-flag font-semibold" : "fill-ink-3")}>
+        <text x={c.x} y={COLUMN_USES_Y} textAnchor="middle" className={cx("text-[11.5px]", risky ? "fill-flag font-semibold" : "fill-ink-3")}>
           {`uses ${kinds.join(" and ")}`}
         </text>
       )}
@@ -268,7 +362,7 @@ function ColumnHead({ column: c, running }: { column: MapColumn; running: boolea
   );
 }
 
-function ToolCell({ cell: c }: { cell: MapCell }) {
+function ToolCell({ cell: c, running, selected }: { cell: MapCell; running: boolean; selected: boolean }) {
   const parts = [OUTCOME_LABEL[c.outcome]];
   if (c.duplicate) parts.push("ran twice");
   if (!c.adjacent) parts.push(`by ${c.caller}`);
@@ -278,8 +372,10 @@ function ToolCell({ cell: c }: { cell: MapCell }) {
     <DrawerLink
       kind="step"
       id={c.stepId}
-      className="group outline-none"
-      label={`${c.operation} on ${c.resource ?? "no resource"} by ${c.caller}: tool ${OUTCOME_LABEL[c.outcome]}, verdict ${VERDICT_LABEL[c.verdict].toLowerCase()}.${others} Open the verification.`}
+      className="map-target group"
+      pressed={selected}
+      // Starts with the visible words (WCAG 2.5.3 label in name), then what the eye gets from position and colour.
+      label={`${c.operation}${c.more > 0 ? ` +${c.more} more` : ""}, ${parts.join(", ")}. On ${c.resource ?? "no resource"}${c.adjacent ? ` by ${c.caller}` : ""}, verdict ${VERDICT_LABEL[c.verdict].toLowerCase()}${running ? ", provisional while the run is running" : ""}.${others} Open the verification.`}
     >
       <rect
         x={c.x + 8}
@@ -288,12 +384,14 @@ function ToolCell({ cell: c }: { cell: MapCell }) {
         height={32}
         rx={8}
         strokeWidth={2}
-        className="fill-transparent stroke-transparent group-hover:fill-paper group-focus-visible:fill-paper group-focus-visible:stroke-link"
+        className="map-hit"
       />
       <OutcomeDot x={ix} y={c.y} outcome={c.outcome} />
       <text x={c.x + TOOL_TEXT_DX} y={c.y - 6} dominantBaseline="central" className="fill-ink font-mono text-[12px] group-hover:underline">
         {c.operation}
         {c.more > 0 ? ` +${c.more} more` : ""}
+        {/* Not drawn; keeps the two lines apart as words in the link's text (label in name). */}
+        {" "}
       </text>
       <text x={c.x + TOOL_TEXT_DX} y={c.y + 9} dominantBaseline="central" className={cx("text-[11.5px] font-bold", OUTCOME_TEXT[c.outcome])}>
         {parts.join(", ")}
@@ -329,61 +427,96 @@ function OutcomeDot({ x, y, outcome }: { x: number; y: number; outcome: StepOutc
   );
 }
 
-function HopBand({ hop: h, top, bottom }: { hop: MapHop; top: number; bottom: number }) {
+function HopBand({
+  hop: h,
+  top,
+  bottom,
+  width,
+  selected,
+}: {
+  hop: MapHop;
+  top: number;
+  bottom: number;
+  width: number;
+  selected: boolean;
+}) {
   const cx0 = (h.x1 + h.x2) / 2;
   const pillW = Math.min(h.x2 - h.x1 - 8, 132);
   const diff = h.broken
     ? "chain broken"
     : [h.removed.length && `${h.removed.length} removed`, h.added.length && `${h.added.length} added`].filter(Boolean).join(", ") ||
       "no change";
+  // Read after the visible words (WCAG 2.5.3 label in name), which already say the kind and the counts.
   const label = [
-    `Hop from ${h.from} to ${h.to}`,
-    `${h.kind} credential`,
-    h.removed.length ? `removed ${h.removed.join(", ")}` : "nothing removed",
+    `Hop from ${h.from} to ${h.to}, ${h.kind} credential`,
+    h.removed.length ? `removed ${h.removed.join(", ")}` : "",
     h.added.length ? `added ${h.added.join(", ")}` : "",
     h.neededRemoved.length ? `${h.neededRemoved.join(", ")} was still needed downstream` : "",
     h.broken ? "the chain is broken here" : "",
   ]
     .filter(Boolean)
     .join("; ");
+  const preview = [
+    h.removed.length ? `${h.removed.length} removed: ${h.removed.join(", ")}` : "",
+    h.added.length ? `${h.added.length} added: ${h.added.join(", ")}` : "",
+  ].filter(Boolean).join("; ") || (h.broken ? "Chain broken" : "No scopes changed");
+  const chipY = bottom + HOP_CHIP_TOP;
+  const chipBottom = chipY + HOP_CHIP_HEIGHT;
+  const tooltipX = Math.max(4, Math.min(width - 284, cx0 - 140));
   return (
-    <DrawerLink kind="hop" id={h.hopId} className="group outline-none" label={`${label}. Open the hop.`}>
+    <DrawerLink kind="hop" id={h.hopId} className="map-target map-hop group" pressed={selected} label={`${h.kind}, ${diff}. ${label}. Open the hop.`}>
       <rect
         x={h.x1}
         y={top}
         width={h.x2 - h.x1}
-        height={bottom - top + 82}
-        rx={12}
-        strokeWidth={2}
-        className="fill-transparent stroke-transparent group-hover:fill-link/5 group-focus-visible:fill-link/5 group-focus-visible:stroke-link"
+        height={chipBottom + HOP_BAND_PADDING - top}
+        rx={8}
+        className="map-hit"
       />
-      <rect
-        x={cx0 - pillW / 2}
-        y={bottom + 26}
-        width={pillW}
-        height={38}
-        rx={9}
-        strokeWidth={h.tone ? 2 : 1.25}
-        className={cx(
-          "fill-paper group-hover:stroke-link",
-          h.tone === "bad" ? "stroke-bad" : h.tone === "flag" ? "stroke-flag" : "stroke-rule",
-        )}
-      />
-      <text
-        x={cx0}
-        y={bottom + 39}
-        textAnchor="middle"
-        dominantBaseline="central"
-        className={cx(
-          "text-[12px] font-bold",
-          h.kind === "forwarded" || h.kind === "shared" ? "fill-flag" : h.tone === "bad" ? "fill-bad" : "fill-ink",
-        )}
+      <line x1={cx0} x2={cx0} y1={bottom + 12} y2={chipY} className="stroke-link" strokeWidth={1.5} />
+      <g className="map-chip">
+        <rect
+          x={cx0 - pillW / 2}
+          y={chipY}
+          width={pillW}
+          height={HOP_CHIP_HEIGHT}
+          rx={9}
+          strokeWidth={1.75}
+          className={cx(
+            "fill-paper",
+            h.tone === "bad" ? "stroke-bad" : h.tone === "flag" ? "stroke-flag" : "stroke-ink-3",
+          )}
+        />
+        <text
+          x={cx0}
+          y={chipY + 13}
+          textAnchor="middle"
+          dominantBaseline="central"
+          className={cx(
+            "text-[12px] font-bold",
+            h.kind === "forwarded" || h.kind === "shared" ? "fill-flag" : h.tone === "bad" ? "fill-bad" : "fill-ink",
+          )}
+        >
+          {h.kind}
+          {" "}
+        </text>
+        <text x={cx0} y={chipY + 27} textAnchor="middle" dominantBaseline="central" className="fill-ink-2 text-[11px]">
+          {diff}
+        </text>
+        <path d={`M ${cx0 + pillW / 2 - 15} ${chipY + 17} l4 4 -4 4`} className="fill-none stroke-link" strokeWidth={2} />
+      </g>
+      <foreignObject
+        x={tooltipX}
+        y={chipBottom + HOP_TOOLTIP_GAP}
+        width={280}
+        height={HOP_TOOLTIP_HEIGHT}
+        className="map-preview"
+        aria-hidden="true"
       >
-        {h.kind}
-      </text>
-      <text x={cx0} y={bottom + 53} textAnchor="middle" dominantBaseline="central" className="fill-ink-2 text-[11px]">
-        {diff}
-      </text>
+        <div className="mx-auto max-w-full rounded-md border border-rule bg-paper px-2 py-1 text-center text-xs text-ink shadow-lg">
+          {preview}
+        </div>
+      </foreignObject>
     </DrawerLink>
   );
 }

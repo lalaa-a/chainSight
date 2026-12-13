@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { LiveRefresh } from "@/components/live-refresh";
-import { EmptyState, PageHeading, PageSkeleton } from "@/components/page";
+import { EmptyState, PageHeader, PageSkeleton } from "@/components/page";
 import { LiveStrip, RunsTable } from "@/components/runs/runs-table";
 import { RunsView } from "@/components/runs/runs-view";
 import { api, API_MODE } from "@/lib/api/client";
@@ -13,15 +13,15 @@ export const metadata: Metadata = { title: "Runs" };
 
 export default function RunsPage({ params, searchParams }: PageProps<"/p/[project]/runs">) {
   return (
-    <>
-      <PageHeading
+    <div className="runs-page">
+      <PageHeader
         title="Runs"
-        lede="Failed, unverified and flagged runs come first. Open one to see where authority changed and what the tool really recorded."
+        subtitle="Open a run to see where authority changed and what the tool actually recorded."
       />
       <Suspense fallback={<PageSkeleton />}>
         <Runs params={params} searchParams={searchParams} />
       </Suspense>
-    </>
+    </div>
   );
 }
 
@@ -29,13 +29,13 @@ async function Runs({ params, searchParams }: Pick<PageProps<"/p/[project]/runs"
   const [{ project }, sp] = await Promise.all([params, searchParams]);
   const query = parseRunsQuery(sp);
   const [page, live] = await Promise.all([
-    api.listRuns(project, { ...query, limit: 50 }),
+    api.listRuns(project, { ...query, limit: 200 }),
     query.status === "running" ? null : api.listRuns(project, { status: "running", limit: 5 }),
   ]);
   if (!page) notFound();
 
   const total = Object.values(page.counts).reduce((a, b) => a + b, 0);
-  if (total === 0) {
+  if (total === 0 && !query.q && !query.finding && !query.status) {
     return (
       <EmptyState
         title="No runs yet"
@@ -55,7 +55,7 @@ async function Runs({ params, searchParams }: Pick<PageProps<"/p/[project]/runs"
       <LiveRefresh active={API_MODE === "live" && anyRunning} doneMessage="No runs are running now." />
       <LiveStrip project={project} runs={live?.items ?? []} />
       {page.items.length ? (
-        <RunsTable project={project} runs={page.items} />
+        <RunsTable project={project} runs={page.items} finding={query.finding} />
       ) : (
         <EmptyState title="No runs match these filters" description="Try another status or finding, or clear the search." />
       )}

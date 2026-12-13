@@ -39,6 +39,12 @@ export const IconHelp = icon(
     <path d="M6.3 6.4a1.8 1.8 0 1 1 2.5 1.6c-.5.2-.8.6-.8 1.1M8 11.3v.05" />
   </>,
 );
+export const IconInfo = icon(
+  <>
+    <circle cx="8" cy="8" r="6" />
+    <path d="M8 7.1v4M8 4.9v.05" />
+  </>,
+);
 export const IconFlag = icon(<path d="M3.5 14V2.5M3.5 3h8l-1.7 2.8 1.7 2.7h-8" />);
 export const IconKey = icon(
   <>
@@ -63,6 +69,11 @@ export const IconCopy = icon(
   </>,
 );
 export const IconDownload = icon(<path d="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10" />);
+export const IconTrash = icon(
+  <>
+    <path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 8.2h5.8l.6-8.2M6.5 7v3.5M9.5 7v3.5" />
+  </>,
+);
 export const IconLink = icon(
   <path d="M6.5 9.5l3-3M7 4.6l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.4l-1 1a2.8 2.8 0 0 1-4-4l1-1" />,
 );

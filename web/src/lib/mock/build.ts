@@ -125,6 +125,8 @@ export interface ScenarioDef {
   steps: StepDef[];
   findings: FindingDef[];
   summary: string;
+  /** Emitters that reported dropped events overlapping the run (domain-model §4 rule 9). */
+  telemetryGaps?: { emitter: string; dropped: number }[];
 }
 
 export interface BuiltRun {
@@ -500,7 +502,7 @@ export function buildRun(def: ScenarioDef): BuiltRun {
       settled: def.settled,
       orphan: false,
       ruleset_version: RULESET_VERSION,
-      telemetry_gaps: [],
+      telemetry_gaps: def.telemetryGaps ?? [],
     },
     summary: def.summary,
     nodes,

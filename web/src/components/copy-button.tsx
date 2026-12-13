@@ -14,6 +14,7 @@ export function CopyButton({
   copiedLabel = "Copied",
   srLabel,
   icon = "copy",
+  iconOnly = false,
   className,
 }: {
   value?: string;
@@ -21,6 +22,7 @@ export function CopyButton({
   copiedLabel?: string;
   srLabel?: string;
   icon?: "copy" | "link";
+  iconOnly?: boolean;
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
@@ -42,13 +44,14 @@ export function CopyButton({
     <button
       type="button"
       onClick={copy}
+      title={iconOnly ? label : undefined}
       className={cx(
         "inline-flex items-center gap-1.5 rounded-md border border-rule bg-paper px-2 py-1 text-[12.5px] font-semibold text-ink-2 hover:border-ink-3 hover:text-ink",
         className,
       )}
     >
       <Icon size={14} />
-      <span aria-live="polite">
+      <span aria-live="polite" className={iconOnly ? "sr-only" : undefined}>
         {copied ? copiedLabel : label}
         {srLabel && !copied && <span className="sr-only"> {srLabel}</span>}
       </span>

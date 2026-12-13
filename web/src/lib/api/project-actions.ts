@@ -44,17 +44,17 @@ export async function createKey(form: FormData): Promise<NewKeyState> {
   return { error: null, created: sent.data, values: null };
 }
 
-export type RevokeState = { error: string | null };
+export type RevokeState = { error: string | null; revoked: boolean };
 
 export async function revokeKey(_: RevokeState, form: FormData): Promise<RevokeState> {
-  if (!isLive()) return { error: DEMO };
+  if (!isLive()) return { error: DEMO, revoked: false };
   const path = projectPath(form);
   const keyId = text(form, "key_id");
-  if (!path || !isUuid(keyId)) return { error: NO_PROJECT };
+  if (!path || !isUuid(keyId)) return { error: NO_PROJECT, revoked: false };
   const sent = await send<ApiKey>("POST", `${path}/keys/${keyId}/revoke`);
-  if (!sent.ok) return { error: sent.message };
+  if (!sent.ok) return { error: sent.message, revoked: false };
   refresh();
-  return { error: null };
+  return { error: null, revoked: true };
 }
 
 export type SettingsValues = {

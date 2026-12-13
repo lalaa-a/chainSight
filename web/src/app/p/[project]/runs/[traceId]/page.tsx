@@ -38,6 +38,7 @@ async function Run({ params }: Pick<PageProps<"/p/[project]/runs/[traceId]">, "p
   ]);
   const hopDetails = hops.filter((h): h is HopDetail => h !== null);
   const stepDetails = steps.filter((s): s is StepDetail => s !== null);
+  const hopByStep = Object.fromEntries(detail.steps.map((s) => [s.step_id, s.hop_id]));
   const model = buildAuthorityMap(detail, stepDetails, settings?.sensitive_scope_patterns ?? []);
 
   const r = detail.run;
@@ -55,10 +56,13 @@ async function Run({ params }: Pick<PageProps<"/p/[project]/runs/[traceId]">, "p
       <Section
         id="authority"
         title="Authority"
-        description="Each line is a scope. Follow it from the user through every agent to the tool. Select a hop or a tool record to see the details."
+        className="[&_h2+p]:max-w-[70ch]"
+        description="Each line is a scope. Follow it from the user through every agent to the tool."
       >
         <Card className="px-4 pb-4 pt-5">
-          <AuthorityMap model={model} running={running} />
+          <Suspense fallback={<Skeleton className="h-80 w-full" />}>
+            <AuthorityMap model={model} running={running} />
+          </Suspense>
         </Card>
       </Section>
 
@@ -75,7 +79,7 @@ async function Run({ params }: Pick<PageProps<"/p/[project]/runs/[traceId]">, "p
 
       <Section id="findings" title={`Findings (${detail.findings.length})`}>
         {detail.findings.length ? (
-          <FindingList findings={detail.findings} />
+          <FindingList findings={detail.findings} hopByStep={hopByStep} />
         ) : (
           <p className="rounded-xl border border-rule bg-paper px-4 py-3 text-[13.5px] text-ink-2">
             {running ? "Findings appear when the run settles." : "No findings: every rule passed for this run."}

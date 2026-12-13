@@ -13,12 +13,14 @@ export function DrawerLink({
   label,
   className,
   children,
+  pressed,
 }: {
   kind: DrawerKind;
   id: string;
   label?: string;
   className?: string;
   children: ReactNode;
+  pressed?: boolean;
 }) {
   function onClick(e: MouseEvent<Element>) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -26,7 +28,17 @@ export function DrawerLink({
     openDrawer(kind, id);
   }
   return (
-    <a href={`?${kind}=${encodeURIComponent(id)}`} aria-label={label} className={className} onClick={onClick}>
+    <a
+      role={pressed === undefined ? undefined : "button"}
+      aria-pressed={pressed}
+      tabIndex={pressed === undefined ? undefined : 0}
+      onKeyDown={(event) => {
+        if (pressed !== undefined && event.key === " ") {
+          event.preventDefault();
+          if (!event.repeat) openDrawer(kind, id);
+        }
+      }}
+      href={`?${kind}=${encodeURIComponent(id)}`} aria-label={label} className={className} onClick={onClick}>
       {children}
     </a>
   );

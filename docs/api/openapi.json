@@ -1,0 +1,3934 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ChainSight",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/events": {
+      "post": {
+        "summary": "Post Events",
+        "operationId": "post_events_v1_events_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tools/{tool}/manifest": {
+      "put": {
+        "summary": "Put Manifest",
+        "operationId": "put_manifest_v1_tools__tool__manifest_put",
+        "parameters": [
+          {
+            "name": "tool",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Put Manifest V1 Tools  Tool  Manifest Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sdk/config": {
+      "get": {
+        "summary": "Sdk Config",
+        "operationId": "sdk_config_v1_sdk_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Login",
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Logout",
+        "operationId": "logout_api_v1_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Me",
+        "operationId": "me_api_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects": {
+      "get": {
+        "tags": [
+          "query"
+        ],
+        "summary": "Projects",
+        "description": "Projects the user belongs to, newest first.",
+        "operationId": "projects_api_v1_projects_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectSummary"
+                  },
+                  "type": "array",
+                  "title": "Response Projects Api V1 Projects Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "New Project",
+        "description": "Create a project; the creator becomes its owner (query-api §4).",
+        "operationId": "new_project_api_v1_projects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}": {
+      "get": {
+        "tags": [
+          "query"
+        ],
+        "summary": "Project",
+        "operationId": "project_api_v1_projects__project__get",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/runs": {
+      "get": {
+        "tags": [
+          "query"
+        ],
+        "summary": "Runs",
+        "operationId": "runs_api_v1_projects__project__runs_get",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "running",
+                    "failed",
+                    "unverified",
+                    "flagged",
+                    "verified"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "finding",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "authority_lost",
+                    "credential_forwarded",
+                    "credential_shared",
+                    "excess_privilege",
+                    "claim_contradicted",
+                    "claim_unverified",
+                    "duplicate_effect",
+                    "outcome_unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Finding"
+            }
+          },
+          {
+            "name": "agent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 63
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(attention|newest)$",
+              "default": "attention",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/runs/{trace_id}": {
+      "get": {
+        "tags": [
+          "query"
+        ],
+        "summary": "Run",
+        "operationId": "run_api_v1_projects__project__runs__trace_id__get",
+        "parameters": [
+          {
+            "name": "trace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "title": "Trace Id"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/runs/{trace_id}/hops/{hop_id}": {
+      "get": {
+        "tags": [
+          "query"
+        ],
+        "summary": "Hop",
+        "operationId": "hop_api_v1_projects__project__runs__trace_id__hops__hop_id__get",
+        "parameters": [
+          {
+            "name": "trace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "title": "Trace Id"
+            }
+          },
+          {
+            "name": "hop_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 16,
+              "title": "Hop Id"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HopDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/runs/{trace_id}/steps/{step_id}": {
+      "get": {
+        "tags": [
+          "query"
+        ],
+        "summary": "Step",
+        "operationId": "step_api_v1_projects__project__runs__trace_id__steps__step_id__get",
+        "parameters": [
+          {
+            "name": "trace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "title": "Trace Id"
+            }
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 16,
+              "title": "Step Id"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/permissions": {
+      "get": {
+        "tags": [
+          "query"
+        ],
+        "summary": "Permissions",
+        "description": "Held, used and unused scopes per agent over the window (query-api §9).",
+        "operationId": "permissions_api_v1_projects__project__permissions_get",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "7d",
+                "30d"
+              ],
+              "type": "string",
+              "default": "30d",
+              "title": "Window"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionsReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/runs/{trace_id}/export": {
+      "get": {
+        "tags": [
+          "query"
+        ],
+        "summary": "Export",
+        "description": "The run, its hops and steps, with a SHA-256 over their canonical JSON (query-api §8).",
+        "operationId": "export_api_v1_projects__project__runs__trace_id__export_get",
+        "parameters": [
+          {
+            "name": "trace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "title": "Trace Id"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/keys": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Keys",
+        "operationId": "keys_api_v1_projects__project__keys_get",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApiKey"
+                  },
+                  "title": "Response Keys Api V1 Projects  Project  Keys Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "New Key",
+        "description": "The secret is in this response only; it is never stored or shown again.",
+        "operationId": "new_key_api_v1_projects__project__keys_post",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewKey"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiKey"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/keys/{key_id}/revoke": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Revoke Key",
+        "description": "Idempotent: a revoked key keeps its first `revoked_at`.",
+        "operationId": "revoke_key_api_v1_projects__project__keys__key_id__revoke_post",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key Id"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/settings": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Settings",
+        "operationId": "get_settings_api_v1_projects__project__settings_get",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Patch Settings",
+        "description": "Change any subset of the editable fields; returns the whole object. Last write wins.",
+        "operationId": "patch_settings_api_v1_projects__project__settings_patch",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/setup": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Setup",
+        "description": "What the Setup screen polls while waiting for the first events (query-api §10).",
+        "operationId": "setup_api_v1_projects__project__setup_get",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "A2a": {
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "context_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Id"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "context_id",
+          "message_id"
+        ],
+        "title": "A2a"
+      },
+      "AgentAttempt": {
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "credential": {
+            "$ref": "#/components/schemas/CredentialView"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "response",
+              "timeout",
+              "error"
+            ],
+            "title": "Result"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt",
+          "started_at",
+          "credential",
+          "result"
+        ],
+        "title": "AgentAttempt"
+      },
+      "AgentFinding": {
+        "properties": {
+          "finding_id": {
+            "type": "string",
+            "title": "Finding Id"
+          },
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "authority_lost",
+              "credential_forwarded",
+              "credential_shared",
+              "excess_privilege",
+              "claim_contradicted",
+              "claim_unverified",
+              "duplicate_effect",
+              "outcome_unknown"
+            ],
+            "title": "Code"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Severity"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "finding_id",
+          "trace_id",
+          "code",
+          "severity",
+          "title"
+        ],
+        "title": "AgentFinding"
+      },
+      "AgentPermissions": {
+        "properties": {
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "granted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Granted"
+          },
+          "used": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Used"
+          },
+          "requested_only": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Requested Only"
+          },
+          "unused": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unused"
+          },
+          "suggested": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Suggested"
+          },
+          "sensitive_unused": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sensitive Unused"
+          },
+          "credential_kinds": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "own",
+                "exchanged",
+                "forwarded",
+                "shared",
+                "unknown"
+              ]
+            },
+            "type": "object",
+            "title": "Credential Kinds"
+          },
+          "runs_observed": {
+            "type": "integer",
+            "title": "Runs Observed"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "ok"
+            ],
+            "title": "Confidence"
+          },
+          "last_seen": {
+            "type": "string",
+            "title": "Last Seen"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/AgentFinding"
+            },
+            "type": "array",
+            "title": "Findings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent",
+          "granted",
+          "used",
+          "requested_only",
+          "unused",
+          "suggested",
+          "sensitive_unused",
+          "credential_kinds",
+          "runs_observed",
+          "confidence",
+          "last_seen",
+          "findings"
+        ],
+        "title": "AgentPermissions"
+      },
+      "AgentSeen": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "last_seen": {
+            "type": "string",
+            "title": "Last Seen"
+          },
+          "events_24h": {
+            "type": "integer",
+            "title": "Events 24H"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "last_seen",
+          "events_24h"
+        ],
+        "title": "AgentSeen"
+      },
+      "ApiKey": {
+        "properties": {
+          "key_id": {
+            "type": "string",
+            "title": "Key Id"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "tool"
+            ],
+            "title": "Role"
+          },
+          "bound_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Name"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "prefix": {
+            "type": "string",
+            "title": "Prefix"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key_id",
+          "role",
+          "bound_name",
+          "label",
+          "prefix",
+          "created_at",
+          "last_used_at",
+          "revoked_at"
+        ],
+        "title": "ApiKey"
+      },
+      "ChainNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "principal",
+              "agent",
+              "tool"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "claim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "completed",
+                  "failed",
+                  "indeterminate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim"
+          },
+          "claim_verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "contradicted",
+                  "unverified",
+                  "indeterminate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Verdict"
+          },
+          "credential_kinds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "own",
+                "exchanged",
+                "forwarded",
+                "shared",
+                "unknown"
+              ]
+            },
+            "type": "array",
+            "title": "Credential Kinds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "claim",
+          "claim_verdict",
+          "credential_kinds"
+        ],
+        "title": "ChainNode"
+      },
+      "Claim": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "enum": [
+              "run",
+              "hop",
+              "step"
+            ],
+            "title": "Subject"
+          },
+          "subject_id": {
+            "type": "string",
+            "title": "Subject Id"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed",
+              "failed",
+              "indeterminate"
+            ],
+            "title": "Status"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "claimed_effects": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimedEffect"
+            },
+            "type": "array",
+            "title": "Claimed Effects"
+          },
+          "reported_at": {
+            "type": "string",
+            "title": "Reported At"
+          },
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject",
+          "subject_id",
+          "agent",
+          "status",
+          "reason_code",
+          "claimed_effects",
+          "reported_at",
+          "event_id"
+        ],
+        "title": "Claim"
+      },
+      "ClaimedEffect": {
+        "properties": {
+          "tool": {
+            "type": "string",
+            "title": "Tool"
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation"
+          },
+          "resource_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tool",
+          "operation",
+          "resource_ref"
+        ],
+        "title": "ClaimedEffect"
+      },
+      "CreatedApiKey": {
+        "properties": {
+          "key_id": {
+            "type": "string",
+            "title": "Key Id"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "tool"
+            ],
+            "title": "Role"
+          },
+          "bound_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Name"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "prefix": {
+            "type": "string",
+            "title": "Prefix"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "secret": {
+            "type": "string",
+            "title": "Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key_id",
+          "role",
+          "bound_name",
+          "label",
+          "prefix",
+          "created_at",
+          "last_used_at",
+          "revoked_at",
+          "secret"
+        ],
+        "title": "CreatedApiKey"
+      },
+      "CredentialView": {
+        "properties": {
+          "fp": {
+            "type": "string",
+            "title": "Fp"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "own",
+              "exchanged",
+              "forwarded",
+              "shared",
+              "unknown"
+            ],
+            "title": "Kind"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "scope_source": {
+            "type": "string",
+            "enum": [
+              "jwt",
+              "declared",
+              "unknown"
+            ],
+            "title": "Scope Source"
+          },
+          "aud": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aud"
+          },
+          "act_chain": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Act Chain"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "salt_epoch": {
+            "type": "integer",
+            "title": "Salt Epoch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fp",
+          "kind",
+          "scopes",
+          "scope_source",
+          "aud",
+          "act_chain",
+          "expires_at",
+          "salt_epoch"
+        ],
+        "title": "CredentialView"
+      },
+      "Downstream": {
+        "properties": {
+          "step_id": {
+            "type": "string",
+            "title": "Step Id"
+          },
+          "tool": {
+            "type": "string",
+            "title": "Tool"
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation"
+          },
+          "required_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Required Scopes"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "allowed",
+                  "denied"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "missing_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Scopes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step_id",
+          "tool",
+          "operation",
+          "required_scopes",
+          "decision",
+          "missing_scopes"
+        ],
+        "title": "Downstream"
+      },
+      "Exchange": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "rfc8693",
+              "custom"
+            ],
+            "title": "Method"
+          },
+          "requested_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Requested Scopes"
+          },
+          "granted_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Granted Scopes"
+          },
+          "subject_fp": {
+            "type": "string",
+            "title": "Subject Fp"
+          },
+          "result_fp": {
+            "type": "string",
+            "title": "Result Fp"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "method",
+          "requested_scopes",
+          "granted_scopes",
+          "subject_fp",
+          "result_fp",
+          "at"
+        ],
+        "title": "Exchange"
+      },
+      "Finding": {
+        "properties": {
+          "finding_id": {
+            "type": "string",
+            "title": "Finding Id"
+          },
+          "rule": {
+            "type": "string",
+            "enum": [
+              "F1",
+              "F2",
+              "F3",
+              "F4",
+              "F5"
+            ],
+            "title": "Rule"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "authority_lost",
+              "credential_forwarded",
+              "credential_shared",
+              "excess_privilege",
+              "claim_contradicted",
+              "claim_unverified",
+              "duplicate_effect",
+              "outcome_unknown"
+            ],
+            "title": "Code"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Severity"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/FindingSubject"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "agents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Agents"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "suggested_fix": {
+            "type": "string",
+            "title": "Suggested Fix"
+          },
+          "evidence_event_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Event Ids"
+          },
+          "ruleset_version": {
+            "type": "string",
+            "title": "Ruleset Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "finding_id",
+          "rule",
+          "code",
+          "severity",
+          "subject",
+          "scopes",
+          "agents",
+          "title",
+          "explanation",
+          "suggested_fix",
+          "evidence_event_ids",
+          "ruleset_version"
+        ],
+        "title": "Finding"
+      },
+      "FindingCounts": {
+        "properties": {
+          "high": {
+            "type": "integer",
+            "title": "High"
+          },
+          "medium": {
+            "type": "integer",
+            "title": "Medium"
+          },
+          "low": {
+            "type": "integer",
+            "title": "Low"
+          }
+        },
+        "type": "object",
+        "required": [
+          "high",
+          "medium",
+          "low"
+        ],
+        "title": "FindingCounts"
+      },
+      "FindingSubject": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "hop",
+              "step",
+              "agent",
+              "run"
+            ],
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "FindingSubject"
+      },
+      "FlaggedHop": {
+        "properties": {
+          "from_agent": {
+            "type": "string",
+            "title": "From Agent"
+          },
+          "to_agent": {
+            "type": "string",
+            "title": "To Agent"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "authority_lost",
+              "credential_forwarded",
+              "chain_broken"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_agent",
+          "to_agent",
+          "reason"
+        ],
+        "title": "FlaggedHop"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HopDetail": {
+        "properties": {
+          "hop_id": {
+            "type": "string",
+            "title": "Hop Id"
+          },
+          "parent_span_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Span Id"
+          },
+          "from_agent": {
+            "type": "string",
+            "title": "From Agent"
+          },
+          "to_agent": {
+            "type": "string",
+            "title": "To Agent"
+          },
+          "chain": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Chain"
+          },
+          "sent_at": {
+            "type": "string",
+            "title": "Sent At"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "held_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Held Scopes"
+          },
+          "requested_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Requested Scopes"
+          },
+          "delegated_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Delegated Scopes"
+          },
+          "removed_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Removed Scopes"
+          },
+          "added_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Added Scopes"
+          },
+          "credential": {
+            "$ref": "#/components/schemas/CredentialView"
+          },
+          "context": {
+            "type": "string",
+            "enum": [
+              "present",
+              "missing"
+            ],
+            "title": "Context"
+          },
+          "authority_changed": {
+            "type": "boolean",
+            "title": "Authority Changed"
+          },
+          "claim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "completed",
+                  "failed",
+                  "indeterminate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim"
+          },
+          "claim_verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "contradicted",
+                  "unverified",
+                  "indeterminate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Verdict"
+          },
+          "finding_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Finding Ids"
+          },
+          "inbound_credential": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exchange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "a2a": {
+            "$ref": "#/components/schemas/A2a"
+          },
+          "downstream": {
+            "items": {
+              "$ref": "#/components/schemas/Downstream"
+            },
+            "type": "array",
+            "title": "Downstream"
+          },
+          "claimed_effects": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimedEffect"
+            },
+            "type": "array",
+            "title": "Claimed Effects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hop_id",
+          "parent_span_id",
+          "from_agent",
+          "to_agent",
+          "chain",
+          "sent_at",
+          "received_at",
+          "held_scopes",
+          "requested_scopes",
+          "delegated_scopes",
+          "removed_scopes",
+          "added_scopes",
+          "credential",
+          "context",
+          "authority_changed",
+          "claim",
+          "claim_verdict",
+          "finding_ids",
+          "inbound_credential",
+          "exchange",
+          "a2a",
+          "downstream",
+          "claimed_effects"
+        ],
+        "title": "HopDetail"
+      },
+      "HopSummary": {
+        "properties": {
+          "hop_id": {
+            "type": "string",
+            "title": "Hop Id"
+          },
+          "parent_span_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Span Id"
+          },
+          "from_agent": {
+            "type": "string",
+            "title": "From Agent"
+          },
+          "to_agent": {
+            "type": "string",
+            "title": "To Agent"
+          },
+          "chain": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Chain"
+          },
+          "sent_at": {
+            "type": "string",
+            "title": "Sent At"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "held_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Held Scopes"
+          },
+          "requested_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Requested Scopes"
+          },
+          "delegated_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Delegated Scopes"
+          },
+          "removed_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Removed Scopes"
+          },
+          "added_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Added Scopes"
+          },
+          "credential": {
+            "$ref": "#/components/schemas/CredentialView"
+          },
+          "context": {
+            "type": "string",
+            "enum": [
+              "present",
+              "missing"
+            ],
+            "title": "Context"
+          },
+          "authority_changed": {
+            "type": "boolean",
+            "title": "Authority Changed"
+          },
+          "claim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "completed",
+                  "failed",
+                  "indeterminate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim"
+          },
+          "claim_verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "contradicted",
+                  "unverified",
+                  "indeterminate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Verdict"
+          },
+          "finding_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Finding Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hop_id",
+          "parent_span_id",
+          "from_agent",
+          "to_agent",
+          "chain",
+          "sent_at",
+          "received_at",
+          "held_scopes",
+          "requested_scopes",
+          "delegated_scopes",
+          "removed_scopes",
+          "added_scopes",
+          "credential",
+          "context",
+          "authority_changed",
+          "claim",
+          "claim_verdict",
+          "finding_ids"
+        ],
+        "title": "HopSummary"
+      },
+      "Idempotency": {
+        "properties": {
+          "key_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Hash"
+          },
+          "replayed": {
+            "type": "boolean",
+            "title": "Replayed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key_hash",
+          "replayed"
+        ],
+        "title": "Idempotency"
+      },
+      "Invocation": {
+        "properties": {
+          "invocation_id": {
+            "type": "string",
+            "title": "Invocation Id"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "received_at": {
+            "type": "string",
+            "title": "Received At"
+          },
+          "context": {
+            "type": "string",
+            "enum": [
+              "present",
+              "missing"
+            ],
+            "title": "Context"
+          },
+          "credential": {
+            "$ref": "#/components/schemas/CredentialView"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/InvocationDecision"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "denied",
+              "failed"
+            ],
+            "title": "Outcome"
+          },
+          "effect": {
+            "$ref": "#/components/schemas/InvocationEffect"
+          },
+          "idempotency": {
+            "$ref": "#/components/schemas/Idempotency"
+          },
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invocation_id",
+          "attempt",
+          "received_at",
+          "context",
+          "credential",
+          "decision",
+          "outcome",
+          "effect",
+          "idempotency",
+          "event_id"
+        ],
+        "title": "Invocation"
+      },
+      "InvocationDecision": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "allowed",
+              "denied"
+            ],
+            "title": "Result"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "required_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Required Scopes"
+          },
+          "missing_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Scopes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "result",
+          "reason_code",
+          "required_scopes",
+          "missing_scopes"
+        ],
+        "title": "InvocationDecision"
+      },
+      "InvocationEffect": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "none",
+              "created",
+              "updated",
+              "deleted"
+            ],
+            "title": "Kind"
+          },
+          "resource_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Ref"
+          },
+          "version_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Before"
+          },
+          "version_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version After"
+          },
+          "digest_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "resource_ref",
+          "version_before",
+          "version_after",
+          "digest_after"
+        ],
+        "title": "InvocationEffect"
+      },
+      "LoginBody": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginBody"
+      },
+      "Me": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "memberships": {
+            "items": {
+              "$ref": "#/components/schemas/Membership"
+            },
+            "type": "array",
+            "title": "Memberships"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "display_name",
+          "memberships"
+        ],
+        "title": "Me"
+      },
+      "Membership": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "member"
+            ],
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "role"
+        ],
+        "title": "Membership"
+      },
+      "NewKey": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "tool"
+            ],
+            "title": "Role"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Label"
+          },
+          "bound_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "label"
+        ],
+        "title": "NewKey"
+      },
+      "NewProject": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$",
+            "title": "Slug"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "slug"
+        ],
+        "title": "NewProject"
+      },
+      "PermissionsReport": {
+        "properties": {
+          "window": {
+            "$ref": "#/components/schemas/PermissionsWindow"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentPermissions"
+            },
+            "type": "array",
+            "title": "Agents"
+          },
+          "generated_at": {
+            "type": "string",
+            "title": "Generated At"
+          },
+          "ruleset_version": {
+            "type": "string",
+            "title": "Ruleset Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window",
+          "scopes",
+          "agents",
+          "generated_at",
+          "ruleset_version"
+        ],
+        "title": "PermissionsReport"
+      },
+      "PermissionsWindow": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "7d",
+              "30d"
+            ],
+            "title": "Label"
+          },
+          "to": {
+            "type": "string",
+            "title": "To"
+          },
+          "from": {
+            "type": "string",
+            "title": "From"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "to",
+          "from"
+        ],
+        "title": "PermissionsWindow"
+      },
+      "Principal": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "alias": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alias"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "alias"
+        ],
+        "title": "Principal"
+      },
+      "ProjectSettings": {
+        "properties": {
+          "ruleset_version": {
+            "type": "string",
+            "title": "Ruleset Version"
+          },
+          "retention_days": {
+            "type": "integer",
+            "title": "Retention Days"
+          },
+          "settle_after_s": {
+            "type": "integer",
+            "title": "Settle After S"
+          },
+          "sensitive_scope_patterns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sensitive Scope Patterns"
+          },
+          "identity_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Identity Scopes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ruleset_version",
+          "retention_days",
+          "settle_after_s",
+          "sensitive_scope_patterns",
+          "identity_scopes"
+        ],
+        "title": "ProjectSettings"
+      },
+      "ProjectSummary": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "runs_7d": {
+            "type": "integer",
+            "title": "Runs 7D"
+          },
+          "status_counts": {
+            "$ref": "#/components/schemas/StatusCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "created_at",
+          "runs_7d",
+          "status_counts"
+        ],
+        "title": "ProjectSummary"
+      },
+      "RunDetail": {
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/RunDetailRun"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/ChainNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "hops": {
+            "items": {
+              "$ref": "#/components/schemas/HopSummary"
+            },
+            "type": "array",
+            "title": "Hops"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepSummary"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "title": "Claims"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run",
+          "summary",
+          "nodes",
+          "hops",
+          "steps",
+          "findings",
+          "claims"
+        ],
+        "title": "RunDetail"
+      },
+      "RunDetailRun": {
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "entry_operation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Operation"
+          },
+          "principal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Principal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "root_agent": {
+            "type": "string",
+            "title": "Root Agent"
+          },
+          "chain": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Chain"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tools"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "failed",
+              "unverified",
+              "flagged",
+              "verified"
+            ],
+            "title": "Status"
+          },
+          "root_claim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "completed",
+                  "failed",
+                  "indeterminate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Claim"
+          },
+          "steps": {
+            "$ref": "#/components/schemas/StepCounts"
+          },
+          "findings": {
+            "$ref": "#/components/schemas/FindingCounts"
+          },
+          "top_finding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TopFinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flagged_hop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlaggedHop"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "settled": {
+            "type": "boolean",
+            "title": "Settled"
+          },
+          "orphan": {
+            "type": "boolean",
+            "title": "Orphan"
+          },
+          "ruleset_version": {
+            "type": "string",
+            "title": "Ruleset Version"
+          },
+          "telemetry_gaps": {
+            "items": {
+              "$ref": "#/components/schemas/TelemetryGap"
+            },
+            "type": "array",
+            "title": "Telemetry Gaps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trace_id",
+          "label",
+          "entry_operation",
+          "principal",
+          "root_agent",
+          "chain",
+          "tools",
+          "status",
+          "root_claim",
+          "steps",
+          "findings",
+          "top_finding",
+          "flagged_hop",
+          "started_at",
+          "ended_at",
+          "duration_ms",
+          "settled",
+          "orphan",
+          "ruleset_version",
+          "telemetry_gaps"
+        ],
+        "title": "RunDetailRun"
+      },
+      "RunListItem": {
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "entry_operation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Operation"
+          },
+          "principal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Principal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "root_agent": {
+            "type": "string",
+            "title": "Root Agent"
+          },
+          "chain": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Chain"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tools"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "failed",
+              "unverified",
+              "flagged",
+              "verified"
+            ],
+            "title": "Status"
+          },
+          "root_claim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "completed",
+                  "failed",
+                  "indeterminate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Claim"
+          },
+          "steps": {
+            "$ref": "#/components/schemas/StepCounts"
+          },
+          "findings": {
+            "$ref": "#/components/schemas/FindingCounts"
+          },
+          "top_finding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TopFinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flagged_hop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlaggedHop"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "settled": {
+            "type": "boolean",
+            "title": "Settled"
+          },
+          "orphan": {
+            "type": "boolean",
+            "title": "Orphan"
+          },
+          "finding_items": {
+            "items": {
+              "$ref": "#/components/schemas/TopFinding"
+            },
+            "type": "array",
+            "title": "Finding Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trace_id",
+          "label",
+          "entry_operation",
+          "principal",
+          "root_agent",
+          "chain",
+          "tools",
+          "status",
+          "root_claim",
+          "steps",
+          "findings",
+          "top_finding",
+          "flagged_hop",
+          "started_at",
+          "ended_at",
+          "duration_ms",
+          "settled",
+          "orphan",
+          "finding_items"
+        ],
+        "title": "RunListItem"
+      },
+      "RunsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/StatusCounts"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "counts",
+          "next_cursor"
+        ],
+        "title": "RunsPage"
+      },
+      "SettingsPatch": {
+        "properties": {
+          "retention_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 365.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Days"
+          },
+          "settle_after_s": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300.0,
+                "minimum": 2.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settle After S"
+          },
+          "sensitive_scope_patterns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._:*-]{1,64}$"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensitive Scope Patterns"
+          },
+          "identity_scopes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[\\x21-\\x7e]{1,128}$"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Scopes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SettingsPatch"
+      },
+      "SetupStatus": {
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/ProjectSummary"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/ApiKey"
+            },
+            "type": "array",
+            "title": "Keys"
+          },
+          "ingest_url": {
+            "type": "string",
+            "title": "Ingest Url"
+          },
+          "first_event_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Event At"
+          },
+          "agents_seen": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSeen"
+            },
+            "type": "array",
+            "title": "Agents Seen"
+          },
+          "tools_seen": {
+            "items": {
+              "$ref": "#/components/schemas/ToolSeen"
+            },
+            "type": "array",
+            "title": "Tools Seen"
+          },
+          "context_missing_calls": {
+            "type": "integer",
+            "title": "Context Missing Calls"
+          },
+          "unlinked_tool_reports": {
+            "type": "integer",
+            "title": "Unlinked Tool Reports"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "keys",
+          "ingest_url",
+          "first_event_at",
+          "agents_seen",
+          "tools_seen",
+          "context_missing_calls",
+          "unlinked_tool_reports"
+        ],
+        "title": "SetupStatus"
+      },
+      "StatusCounts": {
+        "properties": {
+          "running": {
+            "type": "integer",
+            "title": "Running"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "unverified": {
+            "type": "integer",
+            "title": "Unverified"
+          },
+          "flagged": {
+            "type": "integer",
+            "title": "Flagged"
+          },
+          "verified": {
+            "type": "integer",
+            "title": "Verified"
+          }
+        },
+        "type": "object",
+        "required": [
+          "running",
+          "failed",
+          "unverified",
+          "flagged",
+          "verified"
+        ],
+        "title": "StatusCounts"
+      },
+      "StepCounts": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "verified": {
+            "type": "integer",
+            "title": "Verified"
+          },
+          "contradicted": {
+            "type": "integer",
+            "title": "Contradicted"
+          },
+          "unverified": {
+            "type": "integer",
+            "title": "Unverified"
+          },
+          "indeterminate": {
+            "type": "integer",
+            "title": "Indeterminate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "verified",
+          "contradicted",
+          "unverified",
+          "indeterminate"
+        ],
+        "title": "StepCounts"
+      },
+      "StepDetail": {
+        "properties": {
+          "step_id": {
+            "type": "string",
+            "title": "Step Id"
+          },
+          "hop_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hop Id"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "tool": {
+            "type": "string",
+            "title": "Tool"
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation"
+          },
+          "resource_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Ref"
+          },
+          "required_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Required Scopes"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "claim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "completed",
+                  "failed",
+                  "indeterminate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "denied",
+              "failed",
+              "unknown"
+            ],
+            "title": "Outcome"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "none",
+              "created",
+              "updated",
+              "deleted"
+            ],
+            "title": "Effect"
+          },
+          "version_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Before"
+          },
+          "version_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version After"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "contradicted",
+              "unverified",
+              "indeterminate"
+            ],
+            "title": "Verdict"
+          },
+          "duplicate_effect": {
+            "type": "boolean",
+            "title": "Duplicate Effect"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "finding_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Finding Ids"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "title": "Claims"
+          },
+          "agent_attempts": {
+            "items": {
+              "$ref": "#/components/schemas/AgentAttempt"
+            },
+            "type": "array",
+            "title": "Agent Attempts"
+          },
+          "invocations": {
+            "items": {
+              "$ref": "#/components/schemas/Invocation"
+            },
+            "type": "array",
+            "title": "Invocations"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step_id",
+          "hop_id",
+          "agent",
+          "tool",
+          "operation",
+          "resource_ref",
+          "required_scopes",
+          "attempts",
+          "claim",
+          "outcome",
+          "effect",
+          "version_before",
+          "version_after",
+          "verdict",
+          "duplicate_effect",
+          "started_at",
+          "finding_ids",
+          "claims",
+          "agent_attempts",
+          "invocations",
+          "explanation"
+        ],
+        "title": "StepDetail"
+      },
+      "StepSummary": {
+        "properties": {
+          "step_id": {
+            "type": "string",
+            "title": "Step Id"
+          },
+          "hop_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hop Id"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "tool": {
+            "type": "string",
+            "title": "Tool"
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation"
+          },
+          "resource_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Ref"
+          },
+          "required_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Required Scopes"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "claim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "completed",
+                  "failed",
+                  "indeterminate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "denied",
+              "failed",
+              "unknown"
+            ],
+            "title": "Outcome"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "none",
+              "created",
+              "updated",
+              "deleted"
+            ],
+            "title": "Effect"
+          },
+          "version_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Before"
+          },
+          "version_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version After"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "contradicted",
+              "unverified",
+              "indeterminate"
+            ],
+            "title": "Verdict"
+          },
+          "duplicate_effect": {
+            "type": "boolean",
+            "title": "Duplicate Effect"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "finding_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Finding Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step_id",
+          "hop_id",
+          "agent",
+          "tool",
+          "operation",
+          "resource_ref",
+          "required_scopes",
+          "attempts",
+          "claim",
+          "outcome",
+          "effect",
+          "version_before",
+          "version_after",
+          "verdict",
+          "duplicate_effect",
+          "started_at",
+          "finding_ids"
+        ],
+        "title": "StepSummary"
+      },
+      "TelemetryGap": {
+        "properties": {
+          "emitter": {
+            "type": "string",
+            "title": "Emitter"
+          },
+          "dropped": {
+            "type": "integer",
+            "title": "Dropped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "emitter",
+          "dropped"
+        ],
+        "title": "TelemetryGap"
+      },
+      "ToolSeen": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "last_seen": {
+            "type": "string",
+            "title": "Last Seen"
+          },
+          "operations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Operations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "last_seen",
+          "operations"
+        ],
+        "title": "ToolSeen"
+      },
+      "TopFinding": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "authority_lost",
+              "credential_forwarded",
+              "credential_shared",
+              "excess_privilege",
+              "claim_contradicted",
+              "claim_unverified",
+              "duplicate_effect",
+              "outcome_unknown"
+            ],
+            "title": "Code"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Severity"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "severity",
+          "title"
+        ],
+        "title": "TopFinding"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

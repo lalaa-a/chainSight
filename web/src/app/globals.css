@@ -13,6 +13,9 @@
  */
 
 :root {
+  --header-height: 48px;
+  --control-height: 28px;
+
   /* Follows the device unless the theme switch set data-theme (see theme-switch.tsx). */
   color-scheme: light dark;
   --desk: light-dark(#f2f3ef, #0c111d);
@@ -32,6 +35,8 @@
   --ok-bg: light-dark(#e3f3ea, #11301f);
   --bad: light-dark(#c2261d, #ff8073);
   --bad-bg: light-dark(#fbe7e5, #3b1613);
+  --bad-action-bg: light-dark(rgb(194 38 29 / 0.08), rgb(255 128 115 / 0.12));
+  --bad-action-hover: light-dark(#a11e17, #e8665c);
   --warn: light-dark(#946000, #f1b54f);
   --warn-bg: light-dark(#fcf0d9, #36280b);
   --unk: light-dark(#576174, #a7b0c1);
@@ -82,6 +87,30 @@
 html {
   background: var(--desk);
   color: var(--ink);
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--ink-3) transparent;
+  scrollbar-width: thin;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--ink-3);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-2);
+  background-clip: padding-box;
 }
 
 body {
@@ -91,8 +120,89 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.app-header {
+  min-height: var(--header-height);
+  padding: 3px 16px;
+}
+
+.theme-switch {
+  --theme-segment-size: calc(var(--control-height) - 4px);
+  height: calc(var(--theme-segment-size) + 4px);
+}
+
+/* An inset border leaves room for the 24px segments and 2px padding. */
+.theme-switch::before {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--rule);
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+}
+
+@media (pointer: coarse) {
+  .theme-switch {
+    --theme-segment-size: 36px;
+  }
+}
+
+/* Only the Runs index locks the project shell; other routes keep page scrolling. */
+@media (width >= 48rem) {
+  .project-shell[data-runs-index] {
+    height: 100dvh;
+    overflow: hidden;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  [data-runs-index] > .project-content,
+  [data-runs-index] #main,
+  .runs-page,
+  .runs-view,
+  .runs-results {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  [data-runs-index] #main,
+  .runs-page,
+  .runs-view,
+  .runs-results {
+    flex: 1;
+  }
+
+  [data-runs-index] #main {
+    width: 100%;
+    max-height: calc(100dvh - var(--header-height));
+    padding-bottom: 1.5rem;
+  }
+
+  [data-runs-index] .project-content > header,
+  .runs-page > :first-child,
+  .runs-view > :not(.runs-results),
+  .runs-results > :not(:last-child) {
+    flex-shrink: 0;
+  }
+}
+
+@media (width >= 64rem) {
+  .project-shell[data-runs-index] {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .project-shell[data-runs-index] > aside {
+    overflow-y: auto;
+  }
+}
+
 /* In the base layer so utilities such as outline-none can opt out. */
 @layer base {
+  button:enabled:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
   :focus-visible {
     outline: 2px solid var(--link);
     outline-offset: 2px;
@@ -130,6 +240,20 @@ body {
   top: 12px;
 }
 
+/* Confirmation dialogs sit centred over the page. */
+dialog.confirm::backdrop {
+  background: rgb(12 17 29 / 0.38);
+}
+
+dialog.confirm[open] {
+  animation: confirm-in 160ms ease-out;
+}
+
+@keyframes confirm-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
 /* Drawers are native modal dialogs pinned to the right edge. */
 dialog.drawer {
   margin: 0 0 0 auto;
@@ -142,6 +266,7 @@ dialog.drawer {
   border-left: 1px solid var(--rule);
   background: var(--paper);
   color: var(--ink);
+  overflow-y: auto;
   overscroll-behavior: contain;
 }
 
@@ -166,5 +291,85 @@ html:has(dialog.drawer[open]) {
   *, ::before, ::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+.map-target {
+  cursor: pointer;
+  outline: none;
+}
+.map-hit {
+  fill: transparent;
+  stroke: transparent;
+  pointer-events: all;
+  vector-effect: non-scaling-stroke;
+}
+.map-target:not(.map-hop):is(:hover, :focus-visible, [aria-pressed="true"]) > .map-hit {
+  fill: var(--link);
+  fill-opacity: .07;
+  stroke: var(--link);
+  stroke-width: 1.5px;
+}
+.map-target:not(.map-hop):focus-visible > .map-hit {
+  stroke-width: 2px;
+}
+.map-highlight {
+  fill: var(--link);
+  fill-opacity: 0;
+  stroke: var(--link);
+  stroke-opacity: 0;
+  pointer-events: none;
+  vector-effect: non-scaling-stroke;
+}
+.map-highlight[data-active] {
+  fill-opacity: .07;
+}
+.map-highlight[data-selected] {
+  fill-opacity: .12;
+  stroke-opacity: 1;
+  stroke-width: 1.5px;
+}
+.map-highlight[data-focused]:not([data-selected]) {
+  fill-opacity: .07;
+  stroke-opacity: 1;
+  stroke-width: 2px;
+}
+.map-highlight[data-focused][data-selected] {
+  stroke-width: 2px;
+}
+.map-chip {
+  filter: drop-shadow(0 1px 1px var(--rule));
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 120ms ease-out;
+}
+.map-hop[data-active] .map-chip {
+  transform: translateY(-1px);
+}
+.map-hop[data-active] .map-chip rect {
+  stroke: var(--link);
+  stroke-width: 2.25px;
+}
+.map-hop[data-selected] .map-chip rect {
+  fill: var(--ink);
+  stroke: var(--link);
+  stroke-width: 2px;
+}
+.map-hop[data-selected] .map-chip text { fill: var(--paper); }
+.map-hop[data-selected] .map-chip path { stroke: var(--paper); }
+.map-hop[data-focused] .map-chip rect { stroke-width: 2.5px; }
+.map-target[aria-pressed="true"]:not(.map-hop) > .map-hit { stroke-dasharray: 6 2; }
+.map-preview {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms ease-out;
+}
+.map-hop[data-tooltip] .map-preview {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .map-chip { animation: map-chip-intro 650ms ease-out 1; }
+  @keyframes map-chip-intro {
+    50% { filter: drop-shadow(0 0 2px var(--link)); }
   }
 }

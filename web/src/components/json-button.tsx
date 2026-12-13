@@ -9,7 +9,7 @@ export function JsonDownloadButton({ filename, data, label }: { filename: string
     <button
       type="button"
       onClick={() => downloadJson(filename, data)}
-      className="inline-flex items-center gap-1.5 rounded-md border border-rule bg-paper px-2.5 py-1 text-[12.5px] font-semibold text-ink-2 hover:border-ink-3 hover:text-ink"
+      className="inline-flex items-center gap-1.5 rounded-md bg-ink px-2.5 py-1 text-[12.5px] font-semibold text-paper hover:opacity-90"
     >
       <IconDownload size={14} />
       {label}
