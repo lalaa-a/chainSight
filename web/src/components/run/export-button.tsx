@@ -58,7 +58,7 @@ export function ExportButton({
         className="inline-flex items-center gap-1.5 rounded-md bg-ink px-2.5 py-1 text-[12.5px] font-semibold text-paper hover:opacity-90"
       >
         <IconDownload size={14} />
-        Export evidence (JSON)
+        Export Evidence (JSON)
       </a>
     );
   }
@@ -72,7 +72,7 @@ export function ExportButton({
         className="inline-flex items-center gap-1.5 rounded-md bg-ink px-2.5 py-1 text-[12.5px] font-semibold text-paper hover:opacity-90 disabled:opacity-60"
       >
         <IconDownload size={14} />
-        {busy ? "Exporting…" : "Export evidence (JSON)"}
+        {busy ? "Exporting…" : "Export Evidence (JSON)"}
       </button>
       <span aria-live="polite" className="font-mono text-[12px] text-ink-3">
         {hash && <>SHA-256 {hash.slice(0, 12)}…</>}

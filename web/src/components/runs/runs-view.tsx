@@ -182,22 +182,21 @@ export function RunsView({
               <option value="newest">Newest first</option>
             </select>
           </label>
-          {filtered && (
-            <button
-              type="button"
-              onClick={() => {
-                setQ("");
-                navigate({ status: undefined, finding: undefined, q: undefined });
-              }}
-              className="rounded-md px-2 py-1.5 text-[13px] font-semibold text-link hover:underline"
-            >
-              Clear filters
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={!filtered}
+            onClick={() => {
+              setQ("");
+              navigate({ status: undefined, finding: undefined, q: undefined });
+            }}
+            className="rounded-md px-2 py-1.5 text-[13px] font-semibold text-link hover:underline disabled:cursor-default disabled:text-ink-3 disabled:no-underline"
+          >
+            Clear filters
+          </button>
         </div>
       </div>
 
-      <p aria-live="polite" className="mb-3 mt-4 text-[12.5px] text-ink-3">
+      <p aria-live="polite" aria-atomic="true" className="mb-3 mt-3 flex h-5 items-center text-[12.5px] text-ink-3">
         {shown} {shown === 1 ? "run" : "runs"}
         {filtered ? " match" : ""}
         {pending ? ", updating" : ""}

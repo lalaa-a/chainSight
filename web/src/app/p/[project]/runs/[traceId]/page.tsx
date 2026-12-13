@@ -56,10 +56,13 @@ async function Run({ params }: Pick<PageProps<"/p/[project]/runs/[traceId]">, "p
       <Section
         id="authority"
         title="Authority"
-        description="Each line is a scope. Follow it from the user through every agent to the tool. Select a hop or a tool record to see the details."
+        className="[&_h2+p]:max-w-[70ch]"
+        description="Each line is a scope. Follow it from the user through every agent to the tool."
       >
         <Card className="px-4 pb-4 pt-5">
-          <AuthorityMap model={model} running={running} />
+          <Suspense fallback={<Skeleton className="h-80 w-full" />}>
+            <AuthorityMap model={model} running={running} />
+          </Suspense>
         </Card>
       </Section>
 

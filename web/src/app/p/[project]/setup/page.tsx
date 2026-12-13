@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { IconAlert, IconCheck } from "@/components/icons";
-import { PageHeading, PageSkeleton } from "@/components/page";
+import { PageHeader, PageSkeleton } from "@/components/page";
 import { NewKeyForm } from "@/components/settings/new-key-form";
 import { CodeBlock, SnippetTabs } from "@/components/setup/snippet-tabs";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -18,9 +18,9 @@ export const metadata: Metadata = { title: "Setup" };
 export default function SetupPage({ params }: PageProps<"/p/[project]/setup">) {
   return (
     <>
-      <PageHeading
+      <PageHeader
         title="Set up ChainSight"
-        lede="Two lines in each agent and one middleware in the tool. Events carry metadata and hashes only, never prompts, payloads or tokens."
+        subtitle="Two lines in each agent and one middleware in the tool. Events carry metadata and hashes only, never prompts, payloads or tokens."
       />
       <Suspense fallback={<PageSkeleton rows={5} />}>
         <Setup params={params} />

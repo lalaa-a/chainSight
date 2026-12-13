@@ -12,7 +12,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-[12px] text-ink-3">{label}</dt>
-      <dd className="mt-0.5 text-[13.5px] text-ink">{children}</dd>
+      <dd className="mt-0.5 text-sm text-ink">{children}</dd>
     </div>
   );
 }
@@ -30,15 +30,14 @@ export function RunHeader({
 }) {
   const r = detail.run;
   const running = r.status === "running";
-  const rootNode = detail.nodes.find((n) => n.name === r.root_agent);
   return (
     <header>
-      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1">
-          <RunStatusBadge status={r.status} provisional={!r.settled && !running} />
-          <h1 className="mt-2 text-[26px] font-bold leading-tight tracking-tight text-ink">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <h1 className="break-words text-[26px] font-bold leading-tight tracking-tight text-ink">
             {r.label ?? r.entry_operation ?? "Unlabelled run"}
           </h1>
+          <RunStatusBadge status={r.status} provisional={!r.settled && !running} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <CopyButton icon="link" label="Copy link" copiedLabel="Link copied" />
@@ -46,13 +45,7 @@ export function RunHeader({
         </div>
       </div>
 
-      <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-3 xl:flex xl:flex-wrap">
-        <Fact label="Trace id">
-          <span className="inline-flex flex-wrap items-center gap-2">
-            <span className="break-all font-mono text-[12.5px]">{r.trace_id}</span>
-            <CopyButton value={r.trace_id} srLabel="trace id" className="px-1.5 py-0.5" />
-          </span>
-        </Fact>
+      <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 lg:flex lg:flex-wrap lg:gap-x-8">
         <Fact label="On behalf of">
           {r.principal ? (
             <>
@@ -76,14 +69,13 @@ export function RunHeader({
           )}
         </Fact>
         <Fact label="Ruleset">{r.ruleset_version}</Fact>
+        <Fact label="Trace id">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="font-mono" title={r.trace_id}>{r.trace_id.slice(0, 8)}…</span>
+            <CopyButton value={r.trace_id} label="Copy trace id" copiedLabel="Trace id copied" iconOnly className="size-7 justify-center p-0" />
+          </span>
+        </Fact>
       </dl>
-
-      <p className="mt-4 flex flex-wrap items-center gap-1.5 text-[13.5px] text-ink-2">
-        <span>
-          <span className="font-semibold text-ink">{r.root_agent}</span> told the user
-        </span>
-        <ClaimBadge claim={r.root_claim} verdict={rootNode?.claim_verdict} agent={r.root_agent} pending={running} />
-      </p>
     </header>
   );
 }
@@ -102,14 +94,21 @@ export function SummaryBanner({ detail }: { detail: RunDetail }) {
   const provisional = !r.settled && r.status !== "running";
   return (
     <div className="mt-6 space-y-2">
-      <p className={cx("flex items-start gap-3 rounded-xl border px-4 py-3 text-[15px] font-medium leading-snug text-ink", b.cls)}>
-        <span className="mt-0.5 shrink-0">{b.icon}</span>
-        <span>
-          {provisional && <span className="font-bold">Provisional: </span>}
-          {detail.summary}
-          {provisional && <span className="text-ink-2"> Verdicts may change until the run settles.</span>}
-        </span>
-      </p>
+      <div className={cx("space-y-2 rounded-xl border px-4 py-3 text-sm text-ink", b.cls)}>
+        <p className="flex flex-wrap items-center gap-1.5">
+          <strong>Claim:</strong> {r.root_agent}
+          <ClaimBadge claim={r.root_claim} verdict={detail.nodes.find((n) => n.name === r.root_agent)?.claim_verdict} pending={r.status === "running"} />
+        </p>
+        <p className="flex items-start gap-2">
+          <span className="mt-0.5 shrink-0">{b.icon}</span>
+          <span>
+            <strong>Evidence:</strong>{" "}
+            {provisional && <span className="font-bold">Provisional: </span>}
+            {detail.summary}
+            {provisional && <span className="text-ink-2"> Verdicts may change until the run settles.</span>}
+          </span>
+        </p>
+      </div>
       {r.telemetry_gaps.length > 0 && (
         <p className="flex items-start gap-3 rounded-xl border border-rule bg-paper px-4 py-2.5 text-[13.5px] text-ink-2">
           <IconHelp size={16} className="mt-0.5 shrink-0 text-unk" />

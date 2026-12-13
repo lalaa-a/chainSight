@@ -59,5 +59,5 @@ test("a narrow screen scrolls wide columns inside the card", async ({ page }) =>
     return { scroll: el.scrollLeft, pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
   });
   expect(layout.scroll).toBeGreaterThan(0);
-  expect(layout.pageOverflow).toBe(0);
+  expect(layout.pageOverflow).toBeLessThanOrEqual(0);
 });

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { LiveRefresh } from "@/components/live-refresh";
-import { EmptyState, PageHeading, PageSkeleton } from "@/components/page";
+import { EmptyState, PageHeader, PageSkeleton } from "@/components/page";
 import { LiveStrip, RunsTable } from "@/components/runs/runs-table";
 import { RunsView } from "@/components/runs/runs-view";
 import { api, API_MODE } from "@/lib/api/client";
@@ -14,9 +14,9 @@ export const metadata: Metadata = { title: "Runs" };
 export default function RunsPage({ params, searchParams }: PageProps<"/p/[project]/runs">) {
   return (
     <div className="runs-page">
-      <PageHeading
+      <PageHeader
         title="Runs"
-        lede="Failed, unverified and flagged runs come first. Open one to see where authority changed and what the tool really recorded."
+        subtitle="Open a run to see where authority changed and what the tool actually recorded."
       />
       <Suspense fallback={<PageSkeleton />}>
         <Runs params={params} searchParams={searchParams} />

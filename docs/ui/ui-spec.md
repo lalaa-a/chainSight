@@ -126,10 +126,11 @@ Every screen below lists states in one table. All screens share these:
 ```
 +----------------------------------------------------------------------------------------------+
 | Runs                                                                                         |
-| Failed, unverified and flagged runs first                                                    |
+| Open a run to see where authority changed and what the tool actually recorded.               |
 |                                                                                              |
 | [All 12] [Failed 1] [Unverified 2] [Flagged 3] [Running 1] [Verified 5]                      |
 | [ Search label or trace id ]  Finding [Any v]  Order [Needs attention first v]  Clear filters|
+| 13 runs                                                                                     |
 |                                                                                              |
 | (.) Running  Refund order 91  7c1a2e09  (o)-(o)-(o)-[]  started 09:20:05 UTC   3 steps so far |
 |                                                                                              |
@@ -148,7 +149,8 @@ Every screen below lists states in one table. All screens share these:
 | Search | `q` (trace id prefix or label text); debounced 250 ms; syncs to URL `?q=`. A filter or tab change made while a search is pending takes the typed text with it. The box follows the URL when something else changes it (the top-bar trace search, the Runs nav link). |
 | Finding-type filter | Select over `FindingCode` (8 values, labelled by plain title, e.g. "Authority lost"); sets `finding`. |
 | Order | Select over `sort`: "Needs attention first" (`attention`, default, omitted from the URL) or "Newest first" (`newest`). |
-| Clear filters | Shown when `status`, `finding` or `q` is set; clears those three (not the order). |
+| Result count | Fixed-height row immediately below the filters; announces updates via `aria-live="polite"`. |
+| Clear filters | Always occupies space; disabled when none of `status`, `finding` or `q` is set. Clears those three (not the order). |
 | Live strip | One compact row per running run, from a second `listRuns` call with `status=running` (skipped when the Running tab is selected): pulsing sky dot, "Running", label, short trace id, mini chain, "started 09:20:05 UTC", "n steps so far". Hidden when none. Pinned above the table, as domain-model section 5. No ticking timer: times are absolute, so the server and the client render the same text. |
 | Table | Columns: **Status** (StatusBadge) · **Run** (label, else `entry_operation`; short trace id as `trace_id.slice(0,8)`; "for <alias>" from `principal.alias`, else `principal.ref`) · **Chain** (MiniChain, below) · **Steps** (StepBar + "1 of 2 verified") · **Findings** (SeverityBadge of `top_finding`, its full title, "and n more"; "None", or "After it settles" while running) · **Started (UTC)** (day and time, "6 Dec, 09:12"; the full ISO time in the tooltip) · **Took** (`duration_ms`, or "running" with a live dot) · a chevron affordance; the whole row opens the run. The header stays sticky while the rows scroll. |
 | Row | The whole row is a link to `/p/[project]/runs/[trace_id]` (a stretched link from the Run cell, so the row has one tab stop). |
@@ -225,7 +227,7 @@ MiniChain: agents from `RunSummary.chain` as hollow rings (they claim), tools fr
 
 | Region | Spec |
 |---|---|
-| Header | `RunDetail.run`: StatusBadge (`status`), `label` as the h1, actions Copy link (the page URL including `?hop`/`?step`) and Export evidence (JSON). Facts: trace id (monospace, CopyButton), on behalf of `principal.alias` (`principal.ref`) (alias omitted if null), started (absolute, "6 Dec, 09:12:04 UTC"), took, ruleset. Root claim sentence from `run.root_agent` + `run.root_claim`: "support-agent told the user" + ClaimBadge. |
+| Header | `RunDetail.run`: StatusBadge (`status`), `label` as the h1, actions Copy link (the page URL including `?hop`/`?step`) and Export Evidence (JSON). Facts: trace id (monospace, CopyButton), on behalf of `principal.alias` (`principal.ref`) (alias omitted if null), started (absolute, "6 Dec, 09:12:04 UTC"), took, ruleset. Root claim sentence from `run.root_agent` + `run.root_claim`: "support-agent told the user" + ClaimBadge. |
 | Summary banner | `RunDetail.summary`, verbatim. Tinted by `run.status`, with icon; carries the provisional, telemetry-gap and orphan notes (states below). |
 | AuthorityMap | A metro map (below). Replaces the AgentCard / HopConnector chain of earlier drafts: one picture shows what each agent held, what each hop passed on or dropped, and which tool record used it. |
 | StepsTable | StepSummary rows: **Step** (`operation resource_ref`, "by agent on tool") · **Needs** (`required_scopes`) · **Agent said** (ClaimBadge) · **Tool recorded** (`outcome`) · **Record** (`version_before`/`version_after`: "v7, unchanged", "v6 → v7"; "no record" when both are null) · **Verdict** (VerdictBadge) · **Attempts** (with a "ran twice" tag when `duplicate_effect`). The row opens the VerificationDrawer (`?step=`). |
@@ -240,7 +242,7 @@ MiniChain: agents from `RunSummary.chain` as hollow rings (they claim), tools fr
 | Short line ending in a tick | The hop dropped the scope (`removed_scopes`), and nothing downstream needed it |
 | Red cut "still needed" and a dashed red trace | The hop dropped a scope that a downstream step needed (an F1 `authority_lost` finding lists it); the trace runs to the tool record that was denied |
 | Dot labelled "added" | The scope first appears at this hop (`added_scopes`) |
-| Hop band under the lanes | One per hop: credential kind and "n removed, n added" / "no change" / "chain broken"; red ring for F1 on the hop, violet ring for F2. Click or Enter opens the HopDrawer (`?hop=`) |
+| Hop band under the lanes | One per hop: credential kind and "n removed, n added" / "no change" / "chain broken"; red ring for F1 on the hop, violet ring for F2. Hover/focus tints only the lane band; selected hops add an accent outline and filled chip. Click or Enter opens the HopDrawer (`?hop=`); tooltip is anchored 8 px below the chip. |
 | Tool record (cell in the tool card) | One per tool and required scope: outcome dot, operation, outcome in words, plus "ran twice" and "by <agent>" when the caller is not the last agent. When several steps share a tool and scope, the cell shows the worst one (verdict, then outcome) and "+n more", and links to it. Click or Enter opens the VerificationDrawer (`?step=`) |
 | Line into a tool record | From the agent that called the tool, if it held the scope. From the last agent the line runs on the lane; from an earlier agent (its own key, as in S7) it bends below the lane and passes under the later agents, so it does not read as delegated through them. The last agent's other held scopes run to the tool card's edge: its credential carried them there |
 
@@ -447,7 +449,7 @@ S4 timeline: attempt 1 `timeout` <-> invocation committed v5 -> v6; attempt 2 `r
 | AgentPermissionsCard | `AgentPermissions`: Granted, Used, Never used (sensitive ones marked), Suggested (CopyButton copies the space-separated list), calls by credential kind (`credential_kinds`), `runs_observed`, `confidence` (`low` shows "Low confidence: fewer than 5 runs"), `last_seen`, and findings: each `findings[]` entry shows its severity and title and links to its run (`/p/[project]/runs/[trace_id]`). |
 | Export report | Downloads the `PermissionsReport` as JSON (client-side from loaded data; **Proposed**, no extra endpoint). |
 
-The suggested set is a recommendation for a human; nothing is applied (observe-only v1). A footnote says so, and that an agent acting only with the signed-in user's token is not listed (its scopes are the user's grant; findings-rules F3).
+The suggested set is a recommendation for a human; nothing is applied (observe-only v1). A full-width "How to read this" note directly follows the matrix legend: user-token-only agents are not listed because those scopes are the user's grant; suggestions narrow grants to scopes tool records show were used; rare scopes can look unused in a short observation window.
 
 **Data:** `getPermissions(project, window)` -> `PermissionsReport`. Sensitive patterns: `ProjectSettings.sensitive_scope_patterns` (fetched by the data layer; see integration doc).
 
@@ -533,7 +535,7 @@ The suggested set is a recommendation for a human; nothing is applied (observe-o
 
 | Area | Spec |
 |---|---|
-| Keys table | `ApiKey[]`: label, role, `bound_name`, `prefix` (monospace), `created_at`, `last_used_at` ("Never" if null), status (Active, or Revoked with `revoked_at`; icon + text), Revoke (confirm dialog; disabled in prototype with tooltip "Read-only in the prototype"). `KeyCard` is the mobile rendering of a row. |
+| Keys table | `ApiKey[]`: label, role, `bound_name`, `prefix` (monospace), `created_at`, `last_used_at` ("Never" if null), status (Active, or Revoked with `revoked_at`; icon + text), Revoke opens a centered alert dialog with Keep as the safe default and a destructive Revoke now action. Errors stay in the dialog; success closes it and shows a toast. In the prototype, confirming returns the read-only message. `KeyCard` is the mobile rendering of a row. |
 | Project settings | `ProjectSettings`, each with a one-line hint: retention ("Raw events and run detail are deleted after this"), settle window ("Quiet time after the root claim before verdicts are final"), sensitive scope patterns as chips ("An unused match makes excess privilege medium severity"), identity scopes ("Ignored by the excess-privilege rule"). Read-only in the prototype; Round 3 edits via PATCH. |
 | Ruleset version | `ProjectSettings.ruleset_version`, read-only ("Set by the server"). |
 
@@ -585,7 +587,7 @@ As built in `web/src/components` (paths relative to it). Types are from `web/src
 | SnippetTabs, CodeBlock (client) | `setup/snippet-tabs.tsx` | snippets or `code; label` | Monospace; CopyButton |
 | CopyButton (client) | `copy-button.tsx` | `value?; label; copiedLabel?; srLabel?; icon?` | Copies `value` or the page URL; "Copied" for 2 s with `aria-live="polite"` |
 | JsonDownloadButton (client) | `json-button.tsx` | `filename; data; label` | Permissions report export |
-| PageHeading, Section, Card, EmptyState, Skeleton, PageSkeleton | `page.tsx` | | Layout primitives; EmptyState covers empty and no-results |
+| PageHeader, Section, Card, EmptyState, Skeleton, PageSkeleton | `page.tsx` | | Shared page title/subtitle/actions/meta and section primitives; EmptyState covers empty and no-results |
 | ErrorPanel (client) | `error-panel.tsx` | `error; retry` | Body of the `error.tsx` boundaries |
 | Sidebar, TopBar, NavLink, Breadcrumb, TraceSearch, ModeBadge | `shell/` | | App shell (section 3) |
 

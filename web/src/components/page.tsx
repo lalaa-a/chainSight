@@ -1,17 +1,40 @@
 import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
 
-export function PageHeading({ title, lede, actions }: { title: ReactNode; lede?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+  meta,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  meta?: ReactNode;
+}) {
   return (
-    <div className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-3">
-      <div className="min-w-0 flex-1">
-        <h1 className="text-[24px] font-bold leading-tight tracking-tight text-ink">{title}</h1>
-        {lede && <p className="mt-1 max-w-[72ch] text-[14px] text-ink-2">{lede}</p>}
+    <header className="mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <h1 className="text-[24px] font-bold leading-7 tracking-tight text-ink">{title}</h1>
+          {meta}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
+      {subtitle && <p className="mt-1 line-clamp-2 max-w-[80ch] text-sm leading-5 text-ink-2">{subtitle}</p>}
+    </header>
   );
 }
+
+export const PageHeading = ({
+  title,
+  lede,
+  actions,
+}: {
+  title: ReactNode;
+  lede?: ReactNode;
+  actions?: ReactNode;
+}) => <PageHeader title={title} subtitle={lede} actions={actions} />;
 
 export function Section({
   title,

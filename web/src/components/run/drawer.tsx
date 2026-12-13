@@ -52,10 +52,9 @@ export function Drawer({
             type="button"
             onClick={onClose}
             aria-label="Close details"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-semibold text-ink-2 hover:bg-paper-2 hover:text-ink"
+            className="inline-flex size-8 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 hover:border-ink-3 hover:bg-paper-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
           >
-            <IconX size={18} />
-            Close
+            <IconX size={16} />
           </button>
         </div>
         {children}

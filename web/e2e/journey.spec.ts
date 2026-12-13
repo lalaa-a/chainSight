@@ -108,7 +108,7 @@ test("5 permissions: granted, used, never used and suggested per agent", async (
   await expect(main).toContainText("Suggested");
   await expect(main).toContainText("Excess privilege: billing-agent holds customers:read and hr:read and has never used them");
   const download = page.waitForEvent("download");
-  await main.getByRole("button", { name: "Export report (JSON)" }).click();
+  await main.getByRole("button", { name: "Export Report" }).click();
   const report = JSON.parse(await readFile(await (await download).path(), "utf8"));
   expect(report.agents.map((a: { agent: string }) => a.agent)).toContain("billing-agent");
 });
@@ -116,7 +116,7 @@ test("5 permissions: granted, used, never used and suggested per agent", async (
 test("5 export: the evidence file of a run downloads as JSON", async ({ page }) => {
   await openRun(page, "Refund order 42");
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export evidence (JSON)" }).click();
+  await page.getByRole("button", { name: "Export Evidence (JSON)" }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^chainsight-[0-9a-f]{32}\.json$/);
   const bundle = JSON.parse(await readFile(await file.path(), "utf8"));

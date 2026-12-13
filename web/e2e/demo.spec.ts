@@ -34,12 +34,53 @@ test("settings forms answer that the demo does not save", async ({ page }) => {
   await expect(page.locator("#keys p[role=alert]")).toContainText(DEMO_ANSWER);
   await expect(page.getByLabel("Label")).toHaveValue("demo key");
 
-  const row = page.locator("tbody tr").filter({ has: page.getByRole("button", { name: "Revoke" }) }).first();
-  await row.getByRole("button", { name: "Revoke" }).click();
-  await row.getByRole("button", { name: "Keep" }).click();
-  await row.getByRole("button", { name: "Revoke" }).click();
-  await row.getByRole("button", { name: /now$/ }).click();
-  await expect(row.getByRole("alert")).toContainText(DEMO_ANSWER);
+  const row = page.locator("tbody tr").filter({ has: page.getByRole("button", { name: "Revoke", exact: true }) }).first();
+  const revoke = row.getByRole("button", { name: "Revoke", exact: true });
+  const rowBefore = await row.boundingBox();
+  await revoke.click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByRole("heading")).toContainText(/^Revoke .+\?$/);
+  await expect(dialog).toContainText("This can't be undone");
+  await expect(dialog).toContainText("Key prefix:");
+  await expect(dialog.getByRole("button", { name: "Keep" })).toBeFocused();
+  await expect(row.getByRole("button", { name: "Revoke", exact: true })).toHaveCount(1);
+  expect(await row.boundingBox()).toEqual(rowBefore);
+
+  let revokeRequests = 0;
+  await page.route("**/p/acme-support/settings", async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
+      revokeRequests += 1;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    await route.continue();
+  });
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Revoke now" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("button", { name: "Revoking…" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Keep" })).toBeDisabled();
+  await expect(dialog.getByRole("alert")).toContainText(DEMO_ANSWER);
+  await expect(dialog).toBeVisible();
+  expect(revokeRequests).toBe(1);
+  await dialog.getByRole("button", { name: "Keep" }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(revoke).toBeFocused();
+
+  await revoke.click();
+  await page.mouse.click(4, 4);
+  await expect(dialog).not.toBeVisible();
+  await expect(revoke).toBeFocused();
+
+  await revoke.click();
+  await dialog.locator("form").evaluate((form) => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  await expect.poll(() => revokeRequests).toBe(2);
+  await expect(dialog.getByRole("button", { name: "Revoking…" })).toBeDisabled();
+  await expect(dialog.getByRole("alert")).toContainText(DEMO_ANSWER);
+  expect(revokeRequests).toBe(2);
+  await dialog.getByRole("button", { name: "Keep" }).click();
 
   await page.getByLabel("Sensitive scope patterns").fill("hr:*\npay$ments:*");
   await page.getByRole("button", { name: "Save settings" }).click();
