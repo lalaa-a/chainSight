@@ -700,7 +700,7 @@ Verification: automated axe pass (WCAG 2.1 A and AA rules) on each screen in bot
 | Permission findings | Linked to their runs via `findings[].trace_id` | Same |
 | Live mode (`CHAINSIGHT_API_MODE=live`) | Written, not run: no API existed yet | Runs against the API; CI walks S1 through it (`web/e2e-live`) |
 
-Known limitations of the prototype: `notFound()` for an unknown project or trace id runs inside a Suspense boundary, after streaming has begun, so the not-found page arrives with HTTP 200 (Next.js adds `noindex`). Multi-tool and branching runs are not drawn well by the authority map (section 4.3).
+Known limitations of the prototype: an unknown project or trace id is found out inside a Suspense boundary, after streaming has begun, so the not-found message arrives with HTTP 200. The page renders that message itself; it must not call `notFound()` there, which could leave the browser re-rendering without end behind the skeleton. Multi-tool and branching runs are not drawn well by the authority map (section 4.3).
 
 ## Proposed decisions
 

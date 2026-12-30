@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { RunNotFound } from "@/components/not-found";
 import { Suspense } from "react";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Card, EmptyState, Section, Skeleton } from "@/components/page";
@@ -29,7 +29,7 @@ export default function RunPage({ params }: PageProps<"/p/[project]/runs/[traceI
 async function Run({ params }: Pick<PageProps<"/p/[project]/runs/[traceId]">, "params">) {
   const { project, traceId } = await params;
   const detail = await api.getRun(project, traceId);
-  if (!detail) notFound();
+  if (!detail) return <RunNotFound />;
 
   const [hops, steps, settings] = await Promise.all([
     Promise.all(detail.hops.map((h) => api.getHop(project, traceId, h.hop_id))),

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { ProjectNotFound } from "@/components/not-found";
 import { Suspense } from "react";
 import { JsonDownloadButton } from "@/components/json-button";
 import { EmptyState, PageHeading, PageSkeleton } from "@/components/page";
@@ -30,7 +30,7 @@ async function Permissions({ params, searchParams }: Pick<PageProps<"/p/[project
   const [{ project }, sp] = await Promise.all([params, searchParams]);
   const window = one(sp.window) === "7d" ? "7d" : "30d";
   const [report, settings] = await Promise.all([api.getPermissions(project, window), api.getSettings(project)]);
-  if (!report) notFound();
+  if (!report) return <ProjectNotFound />;
   const patterns = settings?.sensitive_scope_patterns ?? [];
 
   return (

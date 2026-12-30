@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { ProjectNotFound } from "@/components/not-found";
 import { Suspense } from "react";
 import { PageHeading, PageSkeleton, Section } from "@/components/page";
 import { NewKeyForm } from "@/components/settings/new-key-form";
@@ -26,7 +26,7 @@ const th = "px-3 py-2 text-left text-[12px] font-semibold text-ink-3";
 async function Settings({ params }: Pick<PageProps<"/p/[project]/settings">, "params">) {
   const { project } = await params;
   const [keys, settings] = await Promise.all([api.listKeys(project), api.getSettings(project)]);
-  if (!settings) notFound();
+  if (!settings) return <ProjectNotFound />;
 
   return (
     <>
