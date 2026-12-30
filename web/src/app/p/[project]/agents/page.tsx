@@ -52,7 +52,7 @@ async function Permissions({ params, searchParams }: Pick<PageProps<"/p/[project
       {report.agents.length === 0 ? (
         <EmptyState
           title={`No agent activity in the last ${window === "7d" ? "7" : "30"} days`}
-          description="Permission use is counted from tool records. Instrument the tool to see it here."
+          description="Runs are counted about 2 minutes after they settle, so reload if you have just sent some. If none appear, check that events arrive on the Setup page."
           action={
             <Link href={`/p/${project}/setup`} className="rounded-md bg-ink px-3 py-1.5 text-[13px] font-semibold text-paper">
               Go to setup
