@@ -128,7 +128,7 @@ State on 30 Dec 2026:
 | M7 | Done | `demo/tests/test_oracle.py`: S1-S7 equal the catalogue |
 | M8 | Partly | The live Playwright journey covers S1; S2-S7 are checked in the database, not on screen |
 | M9 | Done, one laptop | 0.23 ms added at p95 ([testing-strategy §6](testing-strategy.md#6-latency-benchmark-method)); two open items there |
-| M10 | Not started | Needs participants |
+| M10 | Not started | A draft [study pack](../research/usability-study.md) exists; the log and trace versions of each task, a pilot and participants are needed |
 | M11 | Not started | Needs a host for the API, worker and database |
 
 Definitions:
