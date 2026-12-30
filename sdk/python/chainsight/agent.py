@@ -30,6 +30,8 @@ from .core.fingerprint import PendingKeyHash, PendingPrincipal, digest
 
 ClaimStatus = Literal["running", "completed", "failed", "indeterminate"]
 _PENDING_EXCHANGES_MAX = 256
+_HOP_CLAIMS_MAX = 1024
+_REQUESTED_MAX = 1024
 
 
 @dataclass
@@ -52,6 +54,8 @@ class _Agent:
         self.registry = _REGISTRY
         self._lock = threading.Lock()
         self._exchanges: OrderedDict[bytes, _Exchange] = OrderedDict()
+        self._requested: OrderedDict[bytes, list[str]] = OrderedDict()  # exchanged token -> scopes asked for
+        self._hop_claims: OrderedDict[str, str] = OrderedDict()  # hop id -> the status last claimed
 
     @property
     def salt(self):
@@ -69,13 +73,33 @@ class _Agent:
         if event is not None and occurred_at is not None:
             event["occurred_at"] = occurred_at
 
+    def note_hop_claim(self, hop_id: str, status: str) -> None:
+        with self._lock:
+            self._hop_claims[hop_id] = status
+            self._hop_claims.move_to_end(hop_id)
+            while len(self._hop_claims) > _HOP_CLAIMS_MAX:
+                self._hop_claims.popitem(last=False)
+
+    def last_hop_claim(self, hop_id: str) -> str | None:
+        with self._lock:
+            return self._hop_claims.get(hop_id)
+
     # --- exchanges ----------------------------------------------------------------------
 
     def hold_exchange(self, record: _Exchange) -> None:
         with self._lock:
             self._exchanges[record.result.digest] = record
+            self._requested[record.result.digest] = record.requested
+            self._requested.move_to_end(record.result.digest)
+            while len(self._requested) > _REQUESTED_MAX:
+                self._requested.popitem(last=False)
             while len(self._exchanges) > _PENDING_EXCHANGES_MAX:
                 self._exchanges.popitem(last=False)
+
+    def requested_for(self, view: View) -> list[str]:
+        """What the exchange that produced this token asked for, also when a cached token is used again."""
+        with self._lock:
+            return list(self._requested.get(view.digest, ()))
 
     def take_exchange(self, view: View, trace_id: str) -> _Exchange | None:
         """The pending exchange that produced this token, if it belongs to this run (or to none)."""
@@ -392,8 +416,8 @@ def hop(to_agent: str, credential: str | None = None, *, protocol: Literal["a2a"
     delegated = list(outbound.scopes)
     if requested_scopes is not None:
         requested = limits.scopes(list(requested_scopes))
-    else:
-        requested = exchanged.requested if exchanged else delegated
+    else:  # asked for by an exchange, else by nobody: a token passed on as it is requested nothing
+        requested = client.requested_for(outbound)
     chain = [*ctx.chain, to_agent][-limits.CHAIN_MAX :]
     client.emit("hop.sent", trace_id=ctx.trace_id, span_id=hop_id, parent=parent, data={
         "to_agent": to_agent,
@@ -644,6 +668,14 @@ def claim(status: ClaimStatus, subject: tuple[str, str | None] | Step | None = N
         "subject": {"type": kind, "id": sid}, "status": status,
         "reason_code": _clean_reason(reason_code), "claimed_effects": effects[:64],
     })  # fmt: skip
+    if kind == "hop" and sid:
+        client.note_hop_claim(sid, status)
+
+
+def last_hop_claim() -> str | None:
+    """The status last claimed about the hop being served (for adapters)."""
+    client, ctx = _get(), ctx_mod.current()
+    return client.last_hop_claim(ctx.hop_id) if client and ctx and ctx.hop_id else None
 
 
 def _clean_reason(value: str | None) -> str | None:

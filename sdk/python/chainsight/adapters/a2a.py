@@ -127,7 +127,11 @@ class _ClaimingQueue(EventQueue):
             return  # an artifact, or a message inside a task
         if claim is not None and claim != self._last:
             self._last = claim
-            cs.claim(claim, ("hop", None))  # the hop being served, even if a step is open
+            # The agent may have claimed this itself, with the effects it says it had. The latest claim counts,
+            # so neither the same status nor a late "running" from the task state may replace it.
+            said = cs.last_hop_claim()
+            if claim != said and not (claim == "running" and said is not None):
+                cs.claim(claim, ("hop", None))  # the hop being served, even if a step is open
 
 
 class InstrumentedExecutor(AgentExecutor):

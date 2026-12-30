@@ -165,6 +165,16 @@ def test_a2a_metadata_carries_the_envelope(ingest):
     assert recv["data"]["a2a"] == {"task_id": "task-9", "context_id": "ctx-1"}
 
 
+def test_a_cached_exchanged_token_keeps_what_it_was_requested_for(ingest):
+    ingest.as_agent("support-agent")
+    down = cs.record_exchange(OPERATOR, ["orders:read", "orders:write", "hr:read"], TO_BILLING)
+    for _ in range(2):  # the second run reuses the token without a new exchange
+        with cs.start_run(credential=OPERATOR):
+            cs.hop("billing-agent", down)
+    requested = [e["data"]["requested_scopes"] for e in ingest.events("hop.sent")]
+    assert requested == [["orders:read", "orders:write", "hr:read"]] * 2
+
+
 def test_forwarding_the_inbound_token_to_another_agent(ingest):
     ingest.as_agent("support-agent")
     with cs.start_run():
@@ -172,7 +182,10 @@ def test_forwarding_the_inbound_token_to_another_agent(ingest):
     ingest.as_agent("billing-agent")
     with cs.serve(h.headers, credential=TO_BILLING):
         cs.hop("orders-agent", cs.current_credential())  # passed on unchanged: not issued for orders-agent
-    assert ingest.events("hop.sent")[-1]["data"]["credential"]["kind"] == "forwarded"
+    sent = ingest.events("hop.sent")[-1]["data"]
+    assert sent["credential"]["kind"] == "forwarded"
+    # Nobody asked for these scopes, so they do not count as needed (findings-rules F3).
+    assert sent["delegated_scopes"] == ["orders:read", "orders:write"] and sent["requested_scopes"] == []
 
 
 def test_missing_context_starts_an_orphan_run(ingest):
