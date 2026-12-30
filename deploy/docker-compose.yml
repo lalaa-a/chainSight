@@ -1,7 +1,9 @@
 # Self-hosted stack: Postgres, API, worker, dashboard (docs/architecture/deployment.md §2).
 #   cp deploy/.env.example deploy/.env   # then set the passwords
 #   docker compose -f deploy/docker-compose.yml up --build
-# The demo profile (agents, token service, orders tool) arrives with WS4-06..09.
+# Demo agents (scenarios S1 to S7), once DEMO_AGENT_KEY and DEMO_TOOL_KEY are set in deploy/.env:
+#   docker compose -f deploy/docker-compose.yml --profile demo up -d --build --wait
+#   docker compose -f deploy/docker-compose.yml --profile demo run --rm demo-run S1
 name: chainsight
 
 x-server-env: &server-env
@@ -12,6 +14,27 @@ x-server-env: &server-env
   CHAINSIGHT_PUBLIC_INGEST_URL: ${CHAINSIGHT_PUBLIC_INGEST_URL:-http://localhost:8000}
   # The dashboard's address as browsers see it; the API refuses changes from any other Origin.
   CHAINSIGHT_ALLOWED_ORIGINS: ${CHAINSIGHT_DASHBOARD_ORIGIN:-http://localhost:3000}
+
+x-demo: &demo
+  image: chainsight-demo:dev
+  build: { context: .., dockerfile: demo/Dockerfile }
+  profiles: [demo]
+  restart: unless-stopped
+  networks: [internal]
+  healthcheck:
+    # Each service answers on its own port, the one in its URL.
+    test: ["CMD-SHELL", "python -c \"import os, urllib.request as u; u.urlopen(os.environ['DEMO_SELF'] + '/healthz')\""]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+
+x-demo-env: &demo-env
+  CHAINSIGHT_INGEST_URL: http://api:8000
+  DEMO_TOKEN_SERVICE_URL: http://token-service:9001
+  DEMO_ORDERS_DB_URL: http://orders-db:9002
+  DEMO_ORDERS_AGENT_URL: http://orders-agent:9003
+  DEMO_BILLING_AGENT_URL: http://billing-agent:9004
+  DEMO_SUPPORT_AGENT_URL: http://support-agent:9005
 
 services:
   postgres:
@@ -93,11 +116,69 @@ services:
       internal:
         ipv4_address: 172.30.57.10
 
+# --- demo profile: synthetic data only, nothing published -------------------------------------
+
+  token-service:
+    <<: *demo
+    command: [serve, token-service, --host, 0.0.0.0]
+    environment:
+      <<: *demo-env
+      DEMO_SELF: http://localhost:9001
+
+  orders-db:
+    <<: *demo
+    command: [serve, orders-db, --host, 0.0.0.0]
+    environment:
+      <<: *demo-env
+      DEMO_SELF: http://localhost:9002
+      CHAINSIGHT_API_KEY: ${DEMO_TOOL_KEY:-}
+    depends_on:
+      api: { condition: service_healthy }
+
+  orders-agent:
+    <<: *demo
+    command: [serve, orders-agent, --host, 0.0.0.0]
+    environment:
+      <<: *demo-env
+      DEMO_SELF: http://localhost:9003
+      CHAINSIGHT_API_KEY: ${DEMO_AGENT_KEY:-}
+    depends_on:
+      api: { condition: service_healthy }
+
+  billing-agent:
+    <<: *demo
+    command: [serve, billing-agent, --host, 0.0.0.0]
+    environment:
+      <<: *demo-env
+      DEMO_SELF: http://localhost:9004
+      CHAINSIGHT_API_KEY: ${DEMO_AGENT_KEY:-}
+    depends_on:
+      api: { condition: service_healthy }
+
+  support-agent:
+    <<: *demo
+    command: [serve, support-agent, --host, 0.0.0.0]
+    environment:
+      <<: *demo-env
+      DEMO_SELF: http://localhost:9005
+      CHAINSIGHT_API_KEY: ${DEMO_AGENT_KEY:-}
+    depends_on:
+      api: { condition: service_healthy }
+
+  demo-run:   # one-off: docker compose --profile demo run --rm demo-run [S1 ...]
+    <<: *demo
+    profiles: [demo-run]   # not started by `up`
+    restart: "no"
+    healthcheck: { disable: true }
+    entrypoint: ["python", "-m", "chainsight_demo", "run"]
+    environment: *demo-env
+
 networks:
   internal:
     ipam:
       config:
         - subnet: 172.30.57.0/24
+          ip_range: 172.30.57.128/25   # for everything without a fixed address, so none can take .10 or .20
 
 volumes:
   pgdata:

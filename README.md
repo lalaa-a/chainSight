@@ -15,22 +15,29 @@ Team zeroShot, SparkX '26. Round 1 proposal: [docs/Submission- 1-zeroShot.pdf](<
 | Part | State |
 |---|---|
 | Architecture, decisions, plan, API and UI specs | Written: [docs/](docs/README.md) |
-| Dashboard prototype | Built in [`web/`](web/README.md), running on synthetic fixtures for scenarios S1 to S7 |
-| Server, SDK, demo agents | Designed, not built yet (Round 3) |
+| Dashboard | Built in [`web/`](web/README.md): on synthetic sample data, or live against the API |
+| Server | Built in [`server/`](server/README.md): ingest, worker, findings F1 to F5, query and admin API |
+| Python SDK | Built in [`sdk/python/`](sdk/python/README.md): agent surface, tool surface, A2A adapter |
+| Demo agents | Built in [`demo/`](demo/README.md): S1 to S7 through real A2A agents, checked against the expected findings in CI |
+| Usability study, hosted live demo | Not done yet ([roadmap](docs/plan/roadmap.md#8-milestones)) |
 
 ## Repository layout
 
 ```
 chainSight/
 ├── docs/            product, architecture, decisions (ADRs), plan, backend, api, sdk, ui
-├── web/             Next.js dashboard prototype (mock mode on typed fixtures)
-├── server/          FastAPI API + worker (Round 3, not yet created)
-├── sdk/python/      chainsight package: agent + tool surfaces (Round 3, not yet created)
-├── demo/            three A2A agents, token service, orders tool, scenarios S1-S7 (Round 3, not yet created)
-└── deploy/          docker-compose.yml, env examples (Round 3, not yet created)
+├── web/             Next.js dashboard (sample data or live)
+├── server/          FastAPI API + worker
+├── sdk/python/      chainsight package: agent + tool surfaces, A2A adapter
+├── demo/            three A2A agents, token service, orders tool, scenarios S1-S7
+└── deploy/          docker-compose.yml, env example
 ```
 
-## Run the dashboard prototype
+## Run the whole stack
+
+Needs Docker. Follow [deployment §2](docs/architecture/deployment.md#2-docker-compose), then play the failing runs with the [demo agents](demo/README.md#play-it).
+
+## Run the dashboard on sample data
 
 Needs Node.js 20.9 or later.
 

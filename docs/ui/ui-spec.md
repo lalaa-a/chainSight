@@ -549,7 +549,7 @@ The suggested set is a recommendation for a human; nothing is applied (observe-o
 
 **Acceptance:** keys table shows the five required roles/fields; revoked keys are distinguishable without colour; no secret is ever displayed.
 
-### 4.9 Login (`/login`) - documented, not in the prototype
+### 4.9 Login (`/login`)
 
 Local accounts ([ADR-0016](../decisions/0016-dashboard-auth-local-accounts.md)): email + password form, error text "Email or password is incorrect" (no hint which), on success the API sets an HTTP-only session cookie and the dashboard redirects to the originally requested route. 401 anywhere redirects here with `?next=`. Fields have labels, `autocomplete` attributes and an error summary with `role="alert"`. See [ui-backend-integration.md](ui-backend-integration.md#auth-flow).
 
@@ -698,7 +698,7 @@ Verification: automated axe pass (WCAG 2.1 A and AA rules) on each screen in bot
 | Sample-data badge | Shown | Removed in live mode |
 | Theme | Mirrored dark palette; Light, Dark, System switch kept in the browser | Same; could move to the user's account settings |
 | Permission findings | Linked to their runs via `findings[].trace_id` | Same |
-| Live mode (`CHAINSIGHT_API_MODE=live`) | Written, not run: no API exists yet | Exercised against the API |
+| Live mode (`CHAINSIGHT_API_MODE=live`) | Written, not run: no API existed yet | Runs against the API; CI walks S1 through it (`web/e2e-live`) |
 
 Known limitations of the prototype: `notFound()` for an unknown project or trace id runs inside a Suspense boundary, after streaming has begun, so the not-found page arrives with HTTP 200 (Next.js adds `noindex`). Multi-tool and branching runs are not drawn well by the authority map (section 4.3).
 
