@@ -2,7 +2,7 @@
 
 > **Status:** Draft for Round 2 · **Owner:** WS1
 
-Design for the Python SDK in `sdk/python/`. The core (§6), the agent surface (§3.1) and the tool surface (§3.2) are implemented; the A2A adapter (§3.3) follows. Everything marked **Proposed** is a choice made here, not settled elsewhere. Canonical inputs: [context-propagation.md](../architecture/context-propagation.md) (wire format), [domain-model.md](../architecture/domain-model.md) (names, enums), [findings-rules.md](../architecture/findings-rules.md) (scenarios S1–S7). Event wire schema and endpoints: [ingest-api.md](../api/ingest-api.md).
+Design for the Python SDK in `sdk/python/`. The core (§6), the agent surface (§3.1), the tool surface (§3.2) and the A2A adapter (§3.3) are implemented. Everything marked **Proposed** is a choice made here, not settled elsewhere. Canonical inputs: [context-propagation.md](../architecture/context-propagation.md) (wire format), [domain-model.md](../architecture/domain-model.md) (names, enums), [findings-rules.md](../architecture/findings-rules.md) (scenarios S1–S7). Event wire schema and endpoints: [ingest-api.md](../api/ingest-api.md).
 
 Decisions this design implements: [ADR-0002](../decisions/0002-observe-and-verify-only-fail-open.md) (observe only, fail open), [ADR-0004](../decisions/0004-context-propagation-a2a-metadata-and-w3c-headers.md) (context), [ADR-0005](../decisions/0005-credential-fingerprints-keyed-hmac.md) (fingerprints), [ADR-0006](../decisions/0006-role-scoped-ingest-keys.md) (role keys), [ADR-0013](../decisions/0013-metadata-only-privacy-model.md) (metadata only), [ADR-0014](../decisions/0014-one-python-package-two-sdk-surfaces.md) (one package, two surfaces).
 
@@ -99,13 +99,17 @@ Only operations declared with `@cst.operation` are reported; other routes (healt
 
 ### 3.3 A2A adapter
 
-| Piece | Behaviour (verified against `a2a-sdk` per the project notes; confirm in the pinned version) |
+`chainsight.adapters.a2a`, verified against `a2a-sdk` 1.4 (protobuf types; `chainsight[a2a]` pins `>=1.4,<2`). Tested with a real JSON-RPC server and client in one process.
+
+| Piece | Behaviour |
 |---|---|
-| Client interceptor | Subclass `ClientCallInterceptor` with async `before(args)` and `after(args)`; registered via `ClientFactory.create(card, interceptors=[...])`. `instrument_a2a()` wraps client creation so the user does not list it. Older releases used one `intercept(...)` method: the adapter ships a shim chosen at import time by feature detection |
-| `before` | Generate `hop_id`; add the extension URI to `message.extensions`; put the envelope in `message.metadata[URI]`; set the `A2A-Extensions` header; set `traceparent`/`baggage` on HTTP transports; emit `hop.sent` |
-| Executor wrapper | Wraps `AgentExecutor.execute(context, event_queue)`; reads `context.message.metadata[URI]`, falls back to headers from `context.call_context`; records `context.task_id`/`context.context_id`; emits `hop.received`; runs the inner executor inside the received context |
-| Status mapping | Wraps the event queue so each `TaskStatusUpdateEvent` from the executor emits a hop `claim.reported` (`completed`→`completed`, `failed`→`failed`, `working`→`running`; other states: verify against the pinned version) |
-| Card | Adds the extension to `capabilities.extensions` with `required: false` |
+| `Interceptor(agent=None, credential=None)` | A `ClientCallInterceptor`. `before(args)` on `send_message*`: calls `cs.hop(..., protocol="a2a")` (generating a `message_id` if the message has none), appends the extension URI to `message.extensions`, puts the envelope in `message.metadata[URI]`, and sets `A2A-Extensions` (merged) and `baggage` (other members kept) in a copy of the call context's `service_parameters`, which the transport sends as HTTP headers; `traceparent` is set only if none is there (an OpenTelemetry one is kept: the callee reads the envelope in the metadata first). The caller's context object is never changed. The outbound credential is the `Authorization` service parameter (set by `AuthInterceptor`, so list ours after it), else `credential=`; a token set as a default header on the shared httpx client is invisible to interceptors, so the SDK warns once. The callee's name is `agent=`, else its card's name normalised (`Billing Agent` → `billing-agent`). Outside a run the call goes ahead with no context |
+| `wrap(executor)` | Runs `execute(context, event_queue)` inside `cs.serve`: envelope from `context.message.metadata`, else the headers in `context.call_context.state["headers"]`; credential from their `Authorization`; `context.task_id` and `context.context_id` recorded |
+| Status mapping | The event queue is wrapped: each change of task state the executor publishes (on a `Task` or `TaskStatusUpdateEvent`) is a hop claim: `completed` → `completed`, `failed` and `rejected` → `failed`, `submitted` and `working` → `running`. A direct `Message` reply without a task claims `completed`. Claims name the hop being served, even when a step is open. A repeated state is not claimed again; canceled, input-required and auth-required make no claim. Claims follow a successful enqueue |
+| `declare(card)` | Adds the extension to `capabilities.extensions` with `required: false` |
+| `cs.instrument_a2a()` | Patches `ClientFactory.create` to append the interceptor (last, after any auth interceptor) and the request handlers (`DefaultRequestHandler`, which is `DefaultRequestHandlerV2` in 1.4, and `LegacyRequestHandler`) to wrap the executor and declare the extension on its card. Installs nothing when the SDK is disabled or not initialised |
+
+A protobuf `Struct` turns the envelope's `v: 1` into `1.0`; the receiver accepts a number equal to 1 (never a boolean). The adapter's hooks are fail-open: if ChainSight fails, the A2A call proceeds unchanged.
 
 Context storage rule: the wrapper sets contextvars before calling the inner executor, so `cs.step` and `cs.http_client` inside the executor find the hop.
 
@@ -317,7 +321,7 @@ Explicit `init(...)` arguments win over environment variables.
 | Event `schema_version` | SDK sends the current version; ingest accepts current and previous ([overview §6](../architecture/overview.md#6-cross-cutting-concerns)) |
 | Envelope `v` | `v: 1`; unknown fields ignored, a different major treated as missing context ([context-propagation §2](../architecture/context-propagation.md#2-the-envelope)) |
 | Python | 3.11 or later; CI matrix 3.11, 3.12, 3.13 (Proposed) |
-| `a2a-sdk` | Pin a tested range in `chainsight[a2a]`; CI job runs the adapter against the minimum and maximum of the range; interceptor shim for the old `intercept(...)` API |
+| `a2a-sdk` | `>=1.4,<2` in `chainsight[a2a]` (1.x uses protobuf types and `before`/`after` interceptors). CI tests the locked version; testing the range minimum too is open. The pre-1.0 `intercept(...)` API is not supported |
 | `httpx`, Starlette | Minimum versions pinned; verify against the pinned versions |
 | Rulesets | Server-side; SDK is unaffected by `ruleset_version` |
 

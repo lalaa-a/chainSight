@@ -11,6 +11,8 @@ dependencies = [
 [project.optional-dependencies]
 # The tool middleware is plain ASGI and needs no framework; this extra pins a tested Starlette for FastAPI apps.
 fastapi = ["starlette>=0.37"]
+# The A2A adapter is tested against this range (sdk-design §9); the interceptor API changed across majors.
+a2a = ["a2a-sdk[http-server]>=1.4,<2"]
 
 [dependency-groups]
 dev = [
@@ -18,6 +20,7 @@ dev = [
     "pytest-asyncio>=0.24",
     "ruff>=0.6",
     "fastapi>=0.115",
+    "a2a-sdk[http-server]>=1.4,<2",
     # Contract tests validate every event the SDK builds against the server's own models
     # (sdk-design §10). The server needs Python 3.12, so on 3.11 those tests are skipped.
     "chainsight-server ; python_version >= '3.12'",
