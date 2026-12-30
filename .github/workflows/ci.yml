@@ -49,7 +49,8 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       # Includes test_findings (S1-S7 oracle) and test_scenario_streams (S2-S7 through ingest and the worker).
-      - run: uv run pytest -q
+      # The SDK joins only for the tests (tests/test_sdk_e2e.py), so the image's lock stays SDK-free.
+      - run: uv run --with-editable ../sdk/python pytest -q
 
   sdk:
     name: sdk (python ${{ matrix.python }})

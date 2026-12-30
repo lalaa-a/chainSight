@@ -8,11 +8,16 @@ dependencies = [
     "httpx>=0.27",
 ]
 
+[project.optional-dependencies]
+# The tool middleware is plain ASGI and needs no framework; this extra pins a tested Starlette for FastAPI apps.
+fastapi = ["starlette>=0.37"]
+
 [dependency-groups]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",
     "ruff>=0.6",
+    "fastapi>=0.115",
     # Contract tests validate every event the SDK builds against the server's own models
     # (sdk-design §10). The server needs Python 3.12, so on 3.11 those tests are skipped.
     "chainsight-server ; python_version >= '3.12'",
@@ -39,3 +44,7 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff.lint.per-file-ignores]
+# Tests nest `with` blocks the way agent code does (serve, then step, then attempt).
+"tests/*" = ["SIM117"]
