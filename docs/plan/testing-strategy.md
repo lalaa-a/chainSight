@@ -75,6 +75,8 @@ Also asserted: recomputation after a late event replaces findings atomically wit
 
 Run S1, S2 and S4 with the SDK pointed at (a) an unreachable ingest, (b) an ingest that delays responses (value chosen in the pilot, Proposed), (c) an ingest returning 5xx. Assert: agent and tool results and their latency are unchanged from the baseline run; the SDK drops oldest events when the queue is full and reports the drop counter once ingest returns; the affected run shows a "possible telemetry gap" instead of false findings ([ADR-0002](../decisions/0002-observe-and-verify-only-fail-open.md), [findings-rules §1](../architecture/findings-rules.md#1-principles)).
 
+Built: `sdk/python/tests/test_chaos.py` runs S1, S2 and S4 (`tests/scenarios.py`, agent and FastAPI tool in one process) with the SDK disabled as the baseline, then against ingest that refuses connections, answers after 1 s with 503, answers 500, or returns a malformed config. It asserts equal statuses, bodies, record state and user exceptions; an instrumented run at most 0.25 s slower than the baseline (a coarse bound: the per-call cost is §6's job); shutdown within 6 s; no leaked threads. A second test overflows a 10-event queue during an outage and checks that the next batch after recovery carries `X-ChainSight-Dropped` with the count. `server/tests/test_sdk_e2e.py` sends S1 with orders-agent's three oldest events missing and that header: the run detail lists the telemetry gap and adds no finding the complete run lacks. The slow-ingest delay (1 s) is a test value, not the pilot's.
+
 ## 5. Privacy canary test
 
 | Step | Detail |
@@ -102,6 +104,19 @@ Measures the proposal's "added latency per call" and the architecture's target o
 | Reporting | CPU, memory, OS, Python version, SDK version, git commit, load on the machine; raw samples committed |
 | Pass | p95 delta < 1 ms; otherwise report the actual value and cause. The target is a goal, not a result |
 | Not claimed | End-to-end latency including network, other languages, other frameworks |
+
+Built: `sdk/python/bench/overhead.py`. One call is `cs.step` + `cs.http_client` GET on the agent side and `cst.invocation` on the tool side, against a plain `httpx.Client` GET to a bare handler; both use an in-memory transport. The pairs alternate, and the delta is computed pair by pair. The delta is the work on the calling thread: context, fingerprint lookup, building the event, enqueueing it. The exporter thread's encoding and gzip compete for the GIL with both arms alike, so they show in the spread and the maxima, not in the delta. "Unreachable" is a transport that raises at once, so the config never loads and no event is encoded: that row measures the enqueue path only. Results with raw samples are in `sdk/python/bench/results/`. First run (2026-12-11, CPython 3.12.16, Linux x86_64, 8 CPUs, 11.4 GB, load about 1.4, SDK 0.1.0 at `798cf59` plus this change), N = 10,000 after 1,000 warm-up:
+
+| Ingest | p50 delta | p95 delta | p99 delta | max | std | events dropped (agent, tool) |
+|---|---|---|---|---|---|---|
+| accepting | 0.127 ms | 0.227 ms | 0.378 ms | 44.2 ms | 0.84 ms | 2,947, 0 |
+| unreachable | 0.129 ms | 0.206 ms | 0.314 ms | 56.1 ms | 0.80 ms | 12,002, 1,000 |
+
+Both pass the < 1 ms p95 target. Open items:
+- The rare maxima of tens of milliseconds are not explained yet. The likely causes are garbage collection and the exporter thread holding the GIL.
+- With ingest accepting, the agent exporter still dropped about 9% of its events. The loop makes roughly 6,000 events a second, far above a real agent's rate, but the exporter's throughput ceiling should be measured before the pilot.
+
+These are figures from one developer laptop, not a controlled machine.
 
 ## 7. Usability study protocol
 
@@ -135,7 +150,7 @@ No results are asserted in this repository until sessions are run.
 | 6 UI | Playwright on fixtures; live-mode job once WS3-08 lands | yes |
 | 7 Nightly | Latency benchmark (report only), permissions aggregation job, dependency check | no |
 
-Stages that need `server/` or `sdk/python/` activate as those folders appear (Phase 2). Built so far in `.github/workflows/ci.yml`: stage 1 (ruff, eslint, tsc), stage 2 (all server pytest on Python 3.12 with a Postgres 16 service), the server half of stage 5 (S1-S7 oracle: rules on fixtures, and S2-S7 as event streams through ingest and the worker), stage 4 `next build`, and stage 6 on fixtures (each §9 journey step in `web/e2e/journey.spec.ts` except the API error state, which fixtures cannot produce; sign-in; an axe WCAG 2.1 AA scan of each screen in both themes). Also built: half of stage 3, the OpenAPI and TS type drift check for response shapes ( `server/tests/test_contract.py`, `npm run gen:api` diff, `web/src/lib/api/contract.check.ts`) and Docker image builds. Not yet: the pytest contract half of stage 3 (SDK events against the ingest schema), SDK replay, privacy canary, chaos. Stage 6 in live mode is one journey (`web/e2e-live/live.spec.ts`, CI job `live` on the compose stack): create a project and keys in the dashboard, send S1 through ingest with them, read the settled run, its hop and step drawers and the evidence export. Merge requires all required checks green and one approval ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
+Stages that need `server/` or `sdk/python/` activate as those folders appear (Phase 2). Built so far in `.github/workflows/ci.yml`: stage 1 (ruff, eslint, tsc), stage 2 (all server pytest on Python 3.12 with a Postgres 16 service), the server half of stage 5 (S1-S7 oracle: rules on fixtures, and S2-S7 as event streams through ingest and the worker), stage 4 `next build`, and stage 6 on fixtures (each §9 journey step in `web/e2e/journey.spec.ts` except the API error state, which fixtures cannot produce; sign-in; an axe WCAG 2.1 AA scan of each screen in both themes). Also built: half of stage 3, the OpenAPI and TS type drift check for response shapes ( `server/tests/test_contract.py`, `npm run gen:api` diff, `web/src/lib/api/contract.check.ts`) and Docker image builds. The SDK job runs ruff and pytest on Python 3.11 to 3.13, including the fail-open chaos test (§4) and SDK events validated against the ingest models. Not yet: SDK replay, privacy canary. Stage 6 in live mode is one journey (`web/e2e-live/live.spec.ts`, CI job `live` on the compose stack): create a project and keys in the dashboard, send S1 through ingest with them, read the settled run, its hop and step drawers and the evidence export. Merge requires all required checks green and one approval ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
 ## 9. UI tests
 

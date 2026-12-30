@@ -212,6 +212,6 @@ def run_summary(r: Any, flagged: FlaggedHop | None) -> RunSummary:
 
 
 async def get_run_row(conn: AsyncConnection, project_id: uuid.UUID, trace_id: str) -> Any:
-    return (await conn.execute(text(f"SELECT {_COLUMNS}, r.ruleset_version, r.summary, r.root_span_id FROM runs r "
-                                    "WHERE r.project_id = :p AND r.trace_id = :t"),
+    return (await conn.execute(text(f"SELECT {_COLUMNS}, r.ruleset_version, r.summary, r.root_span_id, r.settled_at "
+                                    "FROM runs r WHERE r.project_id = :p AND r.trace_id = :t"),
                                {"p": project_id, "t": trace_id})).first()  # fmt: skip

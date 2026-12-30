@@ -309,3 +309,29 @@ def test_manifest_backs_off_on_network_errors(stack):
         assert client.publish_manifest(http) is False
         assert client.publish_manifest(http) is False  # waiting: no second call yet
     assert len(calls) == 1 and client._manifest_next > 0
+
+
+@pytest.mark.parametrize("state", ["disabled", "uninitialised"])
+async def test_inbound_scopes_answer_the_same_with_the_sdk_off(state):
+    """Fail-open: turning ChainSight off must not change a tool that reads inbound_scopes()."""
+    cst.shutdown()
+    if state == "disabled":
+        cst.init(tool="orders-db", disabled=True)
+    app = FastAPI()
+    app.add_middleware(cst.ASGIMiddleware)
+
+    @app.get("/scopes")
+    @cst.operation("orders.scopes")
+    async def scopes():
+        cst.decide(True)  # a no-op when off
+        return cst.inbound_scopes()
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as http:
+        r = await http.get("/scopes", headers={"Authorization": f"Bearer {READ_WRITE}"})
+        bare = await http.get("/scopes")
+    with cst.invocation({"authorization": f"Bearer {READ_ONLY}"}):
+        direct = cst.inbound_scopes()
+    assert r.json() == ["orders:read", "orders:write"] and bare.json() == []
+    assert direct == ["openid", "orders:read"] and cst.inbound_scopes() == []
+    cst.shutdown()

@@ -68,6 +68,10 @@ class Invocation:
 
 
 _current: ContextVar[Invocation | None] = ContextVar("chainsight_invocation", default=None)
+# With the SDK off or not initialised a call keeps only its credential, so inbound_scopes() answers the same
+# either way (fail-open) while the call path stays a near no-op; the scopes are read only when asked for.
+_untracked: ContextVar[str | None] = ContextVar("chainsight_untracked_credential", default=None)
+_UNTRACKED = Registry()
 
 
 class _Tool:
@@ -260,7 +264,10 @@ def replayed(value: bool = True) -> None:
 def inbound_scopes() -> list[str]:
     """Scopes of the credential this call carried, from its unverified JWT (demo convenience, not authorization)."""
     inv = _current.get()
-    return list(inv.view.scopes) if inv is not None else []
+    if inv is not None:
+        return list(inv.view.scopes)
+    credential = _untracked.get()
+    return list(_UNTRACKED.view(credential).scopes) if credential else []
 
 
 def digest(record: Any) -> str:
@@ -285,6 +292,7 @@ class invocation:
         self.status: int | None = None
         self.endpoint: Any = None  # the routed handler (ASGI scope["endpoint"]), for calls refused before it ran
         self._token: Any = None
+        self._untracked_token: Any = None
 
     def __enter__(self) -> "invocation":
         try:
@@ -300,6 +308,11 @@ class invocation:
                     _current.reset(self._token)
                 except ValueError:
                     _current.set(None)
+            if self._untracked_token is not None:
+                try:
+                    _untracked.reset(self._untracked_token)
+                except ValueError:
+                    _untracked.set(None)
             self._report(exc)
         except Exception as error:
             guard.report("invocation", error)
@@ -313,11 +326,12 @@ class invocation:
 
     def _begin(self) -> None:
         client = _get()
-        if client is None:
-            return
         headers, credential, op_name = self._args
         if credential is None:
             credential = _bearer(headers)
+        if client is None:
+            self._untracked_token = _untracked.set(credential)
+            return
         received = ctx_mod.parse_http(headers) if headers is not None else None
         key = _header(headers, "idempotency-key")
         view = client.registry.view(credential) if credential else _absent()
@@ -391,8 +405,19 @@ class ASGIMiddleware:
         self.app = app
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
-        if scope.get("type") != "http" or _get() is None:
+        if scope.get("type") != "http":
             await self.app(scope, receive, send)
+            return
+        if _get() is None:  # off: keep only the credential, for inbound_scopes()
+            try:
+                token = _untracked.set(_bearer(scope.get("headers") or []))
+            except Exception:
+                token = None
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                if token is not None:
+                    _untracked.reset(token)
             return
         call = invocation(scope.get("headers") or [])
 
