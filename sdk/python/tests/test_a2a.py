@@ -169,6 +169,27 @@ async def test_a_direct_reply_claims_the_hop_even_inside_a_step(ingest):
     assert claim["data"]["status"] == "completed"
 
 
+class Detailed(Billing):
+    """Claims its hop itself, naming what it did, then completes the task."""
+
+    async def execute(self, context, event_queue) -> None:
+        cs.claim("completed", ("hop", None), claimed_effects=[
+            {"tool": "orders-db", "operation": "orders.get", "resource_ref": "orders/19"}])  # fmt: skip
+        await event_queue.enqueue_event(new_task_from_user_message(context.message))  # says "running", too late
+        updater = TaskUpdater(event_queue, context.task_id, context.context_id)
+        await updater.start_work()
+        await updater.complete()
+
+
+async def test_the_task_state_does_not_erase_the_agents_own_claim(ingest):
+    app = server(cs_a2a.wrap(Detailed()))
+    with cs.start_run():
+        await call(app, [cs_a2a.Interceptor(credential=TOKEN)])
+    assert cs.flush(2)
+    last = [e for e in ingest.events if e["type"] == "claim.reported"][-1]
+    assert last["data"]["status"] == "completed" and len(last["data"]["claimed_effects"]) == 1
+
+
 async def test_streaming_calls_carry_context(ingest):
     c = card()
     c.capabilities.streaming = True

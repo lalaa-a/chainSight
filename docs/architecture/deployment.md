@@ -2,7 +2,7 @@
 
 > **Status:** Draft for Round 2 · **Owner:** WS4
 
-How ChainSight runs locally, self-hosted, in CI and as a hosted demo. Container view: [overview §3](overview.md#3-containers-c4-level-2) and [diagrams §11](diagrams.md#11-deployment). Decisions: [ADR-0007](../decisions/0007-modular-monolith-fastapi.md), [ADR-0008](../decisions/0008-postgres-store-and-job-queue.md), [ADR-0012](../decisions/0012-flat-monorepo-layout.md). Built: Docker Compose (§2), its variables (§3), health checks (§5) and the CI jobs `server`, `web` and `images` (§8). Everything else is **Proposed**.
+How ChainSight runs locally, self-hosted, in CI and as a hosted demo. Container view: [overview §3](overview.md#3-containers-c4-level-2) and [diagrams §11](diagrams.md#11-deployment). Decisions: [ADR-0007](../decisions/0007-modular-monolith-fastapi.md), [ADR-0008](../decisions/0008-postgres-store-and-job-queue.md), [ADR-0012](../decisions/0012-flat-monorepo-layout.md). Built: Docker Compose with the `demo` profile (§2), its variables (§3), health checks (§5) and the CI jobs listed in §8. Everything else is **Proposed**.
 
 ## 1. Environments
 
@@ -42,7 +42,8 @@ Choices:
 - `POSTGRES_PASSWORD` is placed in a URL unescaped, so use URL-safe characters: `openssl rand -hex 24`.
 - Base images use version tags, not digests. Pin digests for a release build.
 - The mode is read at build time too (pages prerendered without a request), so the image is built for the mode it runs. A live-mode build needs no API URL.
-- Not yet built: the `demo` profile (token service, orders tool, three agents; WS4-06 to WS4-09) and a demo-seeding bootstrap. Until then, `server/scripts/seed_dev.py` fills a local database with S1-S7.
+- The `demo` profile adds the token service, the orders tool and the three agents, one container each from one image (`demo/Dockerfile`, build context: the repository root, because it installs the SDK from `sdk/python`). Nothing in it is published. Set `DEMO_AGENT_KEY` and `DEMO_TOOL_KEY` first, then `docker compose -f deploy/docker-compose.yml --profile demo up -d --build --wait`, and play scenarios with `... run --rm demo-run [S1 ...]`. Steps: [demo/README.md](../../demo/README.md#play-it).
+- Not yet built: a bootstrap that creates the demo's project and keys by itself. For hand-built event streams without agents, `server/scripts/seed_dev.py` fills a local database with S1-S7.
 
 ## 3. Environment variables per service
 
@@ -62,7 +63,8 @@ The server reads `CHAINSIGHT_*` variables ([backend-design §15](../backend/back
 | web | `CHAINSIGHT_API_URL` | live mode | `http://api:8000` | Server-side API base (BFF) |
 | web | `CHAINSIGHT_TRUST_FORWARDED_FOR` | no | `false` | `true` only behind an edge proxy that appends the real client |
 | compose | `CHAINSIGHT_BIND`, `CHAINSIGHT_WEB_PORT`, `CHAINSIGHT_API_PORT` | no | `127.0.0.1`, `3000`, `8000` | Published addresses |
-| demo agents and tool (later) | `CHAINSIGHT_API_KEY`, `CHAINSIGHT_INGEST_URL`, `CHAINSIGHT_AGENT` / `CHAINSIGHT_TOOL` | yes | none | SDK config ([sdk-design §8](../sdk/sdk-design.md#8-configuration)) |
+| demo (profile) | `DEMO_AGENT_KEY`, `DEMO_TOOL_KEY` | to record | none | Become each service's `CHAINSIGHT_API_KEY`; without them the demo plays and records nothing |
+| demo (profile) | `CHAINSIGHT_INGEST_URL`, `DEMO_*_URL` | no | the compose service names | Where events go, and where the demo's services find each other. SDK config ([sdk-design §8](../sdk/sdk-design.md#8-configuration)) |
 
 ## 4. Migrations
 
@@ -121,7 +123,7 @@ Risk: **free instances sleep** after inactivity. A sleeping api drops no data (S
 
 Pipeline order: lint → unit → contract → scenarios → web-build → e2e → release.
 
-Built so far (`.github/workflows/ci.yml`): `server` (ruff, pytest with the scenario oracle on a Postgres 16 service), `web` (eslint, tsc, `next build`, Playwright on fixtures) and `images` (builds both Docker images, no push).
+Built so far (`.github/workflows/ci.yml`): `server` (ruff, pytest with the scenario oracle on a Postgres 16 service), `sdk` (ruff, pytest on Python 3.11 to 3.13), `demo` (the `scenarios` row above: S1-S7 through real agents, SDKs, API and worker, with the canary scan), `web` (eslint, tsc, `next build`, Playwright on fixtures), `live` (Playwright against the compose stack) and `images` (builds the three Docker images, no push).
 
 ```mermaid
 flowchart LR

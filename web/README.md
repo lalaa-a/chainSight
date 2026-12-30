@@ -1,6 +1,6 @@
-# ChainSight dashboard (prototype)
+# ChainSight dashboard
 
-The Round 2 dashboard prototype: the screens a developer uses to investigate a multi-agent run. It runs on typed, synthetic fixtures for scenarios S1 to S7 and has no backend yet. The screens are specified in [docs/ui/ui-spec.md](../docs/ui/ui-spec.md) and the data layer in [docs/ui/ui-backend-integration.md](../docs/ui/ui-backend-integration.md).
+The screens a developer uses to investigate a multi-agent run. It runs on typed, synthetic fixtures for scenarios S1 to S7 (the default), or live against the [server](../server/README.md). The screens are specified in [docs/ui/ui-spec.md](../docs/ui/ui-spec.md) and the data layer in [docs/ui/ui-backend-integration.md](../docs/ui/ui-backend-integration.md).
 
 ## Run
 
@@ -22,14 +22,15 @@ npm run lint                     # ESLint
 | `/p/[project]/runs/[traceId]` | Run page: summary, authority map, steps, findings. `?hop=<id>` opens the hop drawer, `?step=<id>` the verification drawer |
 | `/p/[project]/agents` | Permissions report: granted versus used per agent, suggested narrower grants |
 | `/p/[project]/setup` | Setup: keys, snippets, checks that events arrive |
-| `/p/[project]/settings` | Keys and project settings (read-only in the prototype) |
+| `/p/[project]/settings` | Keys (create, revoke) and project settings; changes are saved in live mode only |
+| `/login` | Sign-in |
 
 ## Data modes
 
 | `CHAINSIGHT_API_MODE` | Source |
 |---|---|
 | `mock` (default) | Fixtures in `src/lib/mock`, built from the scenario definitions in `scenarios.ts` |
-| `live` | `${CHAINSIGHT_API_URL}/api/v1/...`, forwarding the session cookie. Written against the query API contract but **not run yet**: the API does not exist |
+| `live` | `${CHAINSIGHT_API_URL}/api/v1/...`, forwarding the session cookie. Compose builds the image in this mode; CI walks S1 through it (`npm run test:e2e:live`) |
 
 `src/lib/api/types.ts` is the canonical response contract; [docs/api/query-api.md](../docs/api/query-api.md) is written from it.
 

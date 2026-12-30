@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Status:** Draft for Round 2 · **Owner:** WS4
+> **Status:** Updated 30 Dec 2026 · **Owner:** WS4
 
 Phases, goals, deliverables and exit criteria for ChainSight, from the proposal to a validated build. All durations are relative weeks and a **planning estimate**; the team fixes calendar dates against the competition schedule. Task-level detail: [implementation-plan.md](implementation-plan.md). Risks: [risk-register.md](risk-register.md). Scope: [../product/scope.md](../product/scope.md).
 
@@ -9,9 +9,9 @@ Phases, goals, deliverables and exit criteria for ChainSight, from the proposal 
 | Phase | Competition stage | Planning estimate | Goal | State |
 |---|---|---|---|---|
 | 0 Proposal | Submission 1 | done (30 Nov 2026) | Problem, scope, team, success measures, risks | Done |
-| 1 Round 2 | Screens + primary research | Weeks 1-3 | Architecture and ADRs, dashboard prototype on fixtures, primary research | In progress |
-| 2 MVP build | Round 3 (build) | Weeks 4-11 | Working system: SDKs, ingest, worker, dashboard live, demo S1-S7 | Not started |
-| 3 Round 3 validation | Round 3 (validation) | Weeks 12-15 | Usability study, latency benchmark, hosted demo, buyer validation | Not started |
+| 1 Round 2 | Screens + primary research | Weeks 1-3 | Architecture and ADRs, dashboard prototype on fixtures, primary research | Done, except the interviews and the broken-run exercise (M3) |
+| 2 MVP build | Round 3 (build) | Weeks 4-11 | Working system: SDKs, ingest, worker, dashboard live, demo S1-S7 | Built; the SDK and demo are in review |
+| 3 Round 3 validation | Round 3 (validation) | Weeks 12-15 | Usability study, latency benchmark, hosted demo, buyer validation | Benchmark reported; the rest not started |
 | Later | After the competition | not estimated | LangGraph adapter, signed tool receipts, SSE, TypeScript SDK, RLS | Backlog |
 
 ## 2. Phase 0 - Proposal (done)
@@ -114,6 +114,24 @@ gantt
 ```
 
 ## 8. Milestones
+
+State on 30 Dec 2026:
+
+| ID | State | Evidence, or what is missing |
+|---|---|---|
+| M1 | Done | `docs/` |
+| M2 | Done | `web/`, `web/e2e` |
+| M3 | Partly | Submission 3 reports a survey of 17 people and an A2A discussion. No incident interviews or timed broken-run exercise are recorded in this repository |
+| M4 | Done | `server/tests/test_contract.py`, `web/src/lib/api/contract.check.ts` |
+| M5 | Done | `deploy/`, CI job `live` |
+| M6 | Done | `server/tests/test_ingest_api.py`; canary scan in `demo/tests/test_oracle.py` |
+| M7 | Done | `demo/tests/test_oracle.py`: S1-S7 equal the catalogue |
+| M8 | Partly | The live Playwright journey covers S1; S2-S7 are checked in the database, not on screen |
+| M9 | Done, one laptop | 0.23 ms added at p95 ([testing-strategy §6](testing-strategy.md#6-latency-benchmark-method)); two open items there |
+| M10 | Not started | Needs participants |
+| M11 | Not started | Needs a host for the API, worker and database |
+
+Definitions:
 
 | ID | Milestone | Exit criteria | Ties to |
 |---|---|---|---|

@@ -168,9 +168,9 @@ Versions are pinned in lockfiles when each component is created; the dashboard p
 ```
 chainSight/
 ├── docs/            product, architecture, decisions (ADRs), plan, backend, api, sdk, ui
-├── web/             Next.js dashboard (prototype in mock mode on typed fixtures today)
-├── server/          FastAPI API + worker (Round 3)
-├── sdk/python/      chainsight package: agent + tool surfaces (Round 3)
+├── web/             Next.js dashboard (mock mode on typed fixtures, or live)
+├── server/          FastAPI API + worker
+├── sdk/python/      chainsight package: agent + tool surfaces, A2A adapter
 ├── demo/            three A2A agents, mock token service, mock orders tool, scenarios S1–S7
 └── deploy/          docker-compose.yml, env examples
 ```

@@ -1,6 +1,6 @@
 # Implementation plan
 
-> **Status:** Draft for Round 2 · **Owner:** WS4
+> **Status:** Updated 30 Dec 2026 · **Owner:** WS4
 
 How the four workstreams build ChainSight. Phases and milestones: [roadmap.md](roadmap.md). Tests: [testing-strategy.md](testing-strategy.md). Risks: [risk-register.md](risk-register.md). Effort sizes are a **planning estimate** for one person: S up to 2 days, M up to 1 week, L over 1 week (Proposed scale). The "Lead (team to assign)" cells are intentionally empty.
 
@@ -25,6 +25,8 @@ How the four workstreams build ChainSight. Phases and milestones: [roadmap.md](r
 | Compose stack and CI | WS4 | all | `deploy/`, `.github/` |
 
 ## 3. Workstream plans
+
+**State on 30 Dec 2026.** WS1: 01 to 11 done; 12 (SDK documentation) partly: the setup lines are in sdk-design and on the Setup page, the package README is a stub. WS2: done ([server/README.md](../../server/README.md)), except window-level F2/F3 findings. WS3: done, except live tests beyond S1 (WS3-10). WS4: 01 and 04 to 12 done ([demo/README.md](../../demo/README.md)); 02 and 03 (interviews, broken-run exercise) not recorded here; 13 to 15 not started. Milestones: [roadmap §8](roadmap.md#8-milestones).
 
 Tasks reference sizes (S/M/L). "Depends on" lists task IDs or gates (M4 contract freeze, M5 walking skeleton).
 

@@ -1,6 +1,6 @@
 # ChainSight documentation
 
-ChainSight answers three questions about a multi-agent AI run: who allowed it, through which agent, and did it really happen? These documents take the Round 1 proposal ([Submission- 1-zeroShot.pdf](<Submission- 1-zeroShot.pdf>)) to a buildable design. The dashboard prototype in [`web/`](../web) implements the UI part on synthetic data.
+ChainSight answers three questions about a multi-agent AI run: who allowed it, through which agent, and did it really happen? These documents take the Round 1 proposal ([Submission- 1-zeroShot.pdf](<Submission- 1-zeroShot.pdf>)) to a buildable design. The build is in [`server/`](../server/README.md), [`sdk/python/`](../sdk/python/README.md), [`web/`](../web/README.md) and [`demo/`](../demo/README.md); what is done and what is open is in the [roadmap's milestones](plan/roadmap.md#8-milestones).
 
 Start with the [product vision](product/vision.md), then the [architecture overview](architecture/overview.md). Words with a fixed meaning (claim, evidence, verification, hop, step) are defined in the [domain model](architecture/domain-model.md); every other document uses its names.
 

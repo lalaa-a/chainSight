@@ -1,0 +1,9 @@
+*
+!demo/pyproject.toml
+!demo/uv.lock
+!demo/README.md
+!demo/chainsight_demo
+!sdk/python/pyproject.toml
+!sdk/python/README.md
+!sdk/python/chainsight
+**/__pycache__

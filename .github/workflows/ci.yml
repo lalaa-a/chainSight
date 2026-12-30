@@ -1,5 +1,4 @@
-# Required checks (docs/plan/testing-strategy.md §8). Stages not built yet (scenario replay through
-# real SDKs, the SDK overhead benchmark) are added as their code lands.
+# Required checks (docs/plan/testing-strategy.md §8). Not here: the SDK overhead benchmark, run by hand.
 name: ci
 
 on:
@@ -76,6 +75,44 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run pytest -q
 
+  demo:
+    name: demo (S1-S7 through real agents, oracle, privacy canary)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: demo
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: chainsight
+          POSTGRES_PASSWORD: chainsight
+          POSTGRES_DB: chainsight
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chainsight -d chainsight"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      CHAINSIGHT_TEST_ADMIN_URL: postgresql://chainsight:chainsight@127.0.0.1:5432/chainsight
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: demo/uv.lock
+      - run: uv python install 3.12
+      - run: uv sync --locked --python 3.12
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      # The server joins only for the tests, so the demo image's lock stays free of it. Its own lock still
+      # decides its dependency versions.
+      - run: uv export --quiet --project ../server --locked --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/server.txt"
+      - run: uv run --with-requirements "$RUNNER_TEMP/server.txt" --with-editable ../server pytest -q
+
   web:
     name: web (lint, types, build, e2e)
     runs-on: ubuntu-latest
@@ -116,6 +153,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: docker build -t chainsight-server:ci server
       - run: docker build -t chainsight-web:ci web
+      - run: docker build -t chainsight-demo:ci -f demo/Dockerfile .
 
   live:
     name: live e2e (compose stack)
