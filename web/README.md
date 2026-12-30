@@ -30,7 +30,7 @@ npm run lint                     # ESLint
 | `CHAINSIGHT_API_MODE` | Source |
 |---|---|
 | `mock` (default) | Fixtures in `src/lib/mock`, built from the scenario definitions in `scenarios.ts` |
-| `live` | `${CHAINSIGHT_API_URL}/api/v1/...`, forwarding the session cookie. Compose builds the image in this mode; CI walks S1 through it (`npm run test:e2e:live`) |
+| `live` | `${CHAINSIGHT_API_URL}/api/v1/...`, forwarding the session cookie. Compose builds the image in this mode; CI plays S1 to S7 with the demo agents and checks them on screen (`npm run test:e2e:live`) |
 
 `src/lib/api/types.ts` is the canonical response contract; [docs/api/query-api.md](../docs/api/query-api.md) is written from it.
 

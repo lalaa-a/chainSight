@@ -126,7 +126,7 @@ State on 30 Dec 2026:
 | M5 | Done | `deploy/`, CI job `live` |
 | M6 | Done | `server/tests/test_ingest_api.py`; canary scan in `demo/tests/test_oracle.py` |
 | M7 | Done | `demo/tests/test_oracle.py`: S1-S7 equal the catalogue |
-| M8 | Partly | The live Playwright journey covers S1; S2-S7 are checked in the database, not on screen |
+| M8 | Done | `web/e2e-live/`: the demo agents play S1-S7 and each run is checked on screen, in the CI job `live` |
 | M9 | Done, one laptop | 0.23 ms added at p95 ([testing-strategy §6](testing-strategy.md#6-latency-benchmark-method)); two open items there |
 | M10 | Not started | Needs participants |
 | M11 | Not started | Needs a host for the API, worker and database |

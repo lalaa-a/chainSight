@@ -164,7 +164,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-          cache-dependency-glob: server/uv.lock
+          cache-dependency-glob: |
+            server/uv.lock
+            demo/uv.lock
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -187,6 +189,9 @@ jobs:
       # send_scenarios.py reuses the server test suite's event builders.
       - run: uv python install 3.12 && uv sync --locked --python 3.12
         working-directory: server
+      # The demo agents play S1 to S7 from here, against the stack's published ingest port.
+      - run: uv sync --locked --no-dev --python 3.12
+        working-directory: demo
       - run: npm ci && npx playwright install --with-deps chromium
         working-directory: web
       # Only this step sees the admin password. No trace upload: traces hold the password and the new keys.

@@ -1,44 +1,20 @@
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { API, createKey, createProject, hasAdmin, signIn } from "./helpers";
 
 /**
  * The setup journey and the S1 run against the real API (testing-strategy §9, live column): sign in, create a
  * project and its keys in the dashboard, send S1 through ingest with those keys, and read the settled run.
  */
-const API = process.env.CS_LIVE_API ?? "http://localhost:8000";
-const EMAIL = process.env.CS_ADMIN_EMAIL ?? "";
-const PASSWORD = process.env.CS_ADMIN_PASSWORD ?? "";
 const run = promisify(execFile);
 
-test.skip(!EMAIL || !PASSWORD, "set CS_ADMIN_EMAIL and CS_ADMIN_PASSWORD");
-
-async function createKey(page: Page, role: "agent" | "tool"): Promise<string> {
-  const form = page.locator("form:has(input[name=label])");
-  await form.locator("select[name=role]").selectOption(role);
-  await form.locator("input[name=label]").fill(`live e2e ${role}`);
-  if (role === "tool") await form.locator("input[name=bound_name]").fill("orders-db");
-  await form.getByRole("button", { name: "Create key" }).click();
-  const shown = page.getByText(new RegExp(`^csk_${role}_[A-Za-z0-9]{20,}$`));
-  await expect(shown).toBeVisible();
-  return (await shown.textContent())!.trim();
-}
+test.skip(!hasAdmin, "set CS_ADMIN_EMAIL and CS_ADMIN_PASSWORD");
 
 test("create a project and keys, send S1, read the settled run", async ({ page }) => {
-  const slug = `live-e2e-${Date.now().toString(36)}`;
-
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(EMAIL);
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).not.toHaveURL(/\/login/);
-
-  await page.getByLabel("Name").fill("Live e2e");
-  await page.getByLabel("Slug").fill(slug);
-  await page.getByRole("button", { name: "Create project" }).click();
-  await expect(page).toHaveURL(new RegExp(`/p/${slug}/setup$`));
-
+  await signIn(page);
+  const slug = await createProject(page, "live-e2e");
   const agentKey = await createKey(page, "agent");
   const toolKey = await createKey(page, "tool");
 
