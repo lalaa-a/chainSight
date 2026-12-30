@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { notFound } from "next/navigation";
 import { api } from "@/lib/api/client";
 import { IconMatrix, IconPlug, IconRuns, IconSliders, Logo } from "../icons";
 import { NavLink } from "./nav-link";
@@ -9,7 +8,7 @@ import { ThemeSwitch } from "./theme-switch";
 export async function Sidebar({ params }: { params: Promise<{ project: string }> }) {
   const { project } = await params;
   const p = await api.getProject(project);
-  if (!p) notFound();
+  if (!p) return <SidebarFrame />; // the page says the project is not found
   const base = `/p/${p.slug}`;
   const attention = p.status_counts.failed + p.status_counts.unverified + p.status_counts.flagged;
 

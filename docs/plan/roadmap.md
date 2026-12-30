@@ -10,7 +10,7 @@ Phases, goals, deliverables and exit criteria for ChainSight, from the proposal 
 |---|---|---|---|---|
 | 0 Proposal | Submission 1 | done (30 Nov 2026) | Problem, scope, team, success measures, risks | Done |
 | 1 Round 2 | Screens + primary research | Weeks 1-3 | Architecture and ADRs, dashboard prototype on fixtures, primary research | Done, except the interviews and the broken-run exercise (M3) |
-| 2 MVP build | Round 3 (build) | Weeks 4-11 | Working system: SDKs, ingest, worker, dashboard live, demo S1-S7 | Built; the SDK and demo are in review |
+| 2 MVP build | Round 3 (build) | Weeks 4-11 | Working system: SDKs, ingest, worker, dashboard live, demo S1-S7 | Built and merged |
 | 3 Round 3 validation | Round 3 (validation) | Weeks 12-15 | Usability study, latency benchmark, hosted demo, buyer validation | Benchmark reported; the rest not started |
 | Later | After the competition | not estimated | LangGraph adapter, signed tool receipts, SSE, TypeScript SDK, RLS | Backlog |
 

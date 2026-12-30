@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { ProjectNotFound } from "@/components/not-found";
 import { Suspense } from "react";
 import { LiveRefresh } from "@/components/live-refresh";
 import { EmptyState, PageHeading, PageSkeleton } from "@/components/page";
@@ -32,7 +32,7 @@ async function Runs({ params, searchParams }: Pick<PageProps<"/p/[project]/runs"
     api.listRuns(project, { ...query, limit: 50 }),
     query.status === "running" ? null : api.listRuns(project, { status: "running", limit: 5 }),
   ]);
-  if (!page) notFound();
+  if (!page) return <ProjectNotFound />;
 
   const total = Object.values(page.counts).reduce((a, b) => a + b, 0);
   if (total === 0) {

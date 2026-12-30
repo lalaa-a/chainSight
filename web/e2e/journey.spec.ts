@@ -126,7 +126,18 @@ test("edge: dropped events are surfaced on the run", async ({ page }) => {
   await expect(page.getByRole("main")).toContainText("Some events were dropped (orders-db: 3).");
 });
 
-test("edge: an unknown project is a not-found page, not an error", async ({ page }) => {
-  await page.goto("/p/no-such-project/runs");
-  await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
+for (const section of ["runs", "agents", "setup", "settings"]) {
+  test(`edge: an unknown project is a not-found page, not an error (${section})`, async ({ page }) => {
+    await page.goto(`/p/no-such-project/${section}`);
+    await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
+    await page.getByRole("link", { name: "Go to projects" }).click();
+    await expect(page).toHaveURL("/");
+  });
+}
+
+test("edge: an unknown run is a not-found page with a way back", async ({ page }) => {
+  await page.goto(`${RUNS}/${"f".repeat(32)}`);
+  await expect(page.getByRole("heading", { name: "No run with this trace id" })).toBeVisible();
+  await page.getByRole("link", { name: "Back to runs" }).click();
+  await expect(page).toHaveURL(RUNS);
 });

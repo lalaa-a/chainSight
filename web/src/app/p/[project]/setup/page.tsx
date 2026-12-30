@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { ProjectNotFound } from "@/components/not-found";
 import { Suspense, type ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { IconAlert, IconCheck } from "@/components/icons";
@@ -88,7 +88,7 @@ const safeName = (...names: (string | null | undefined)[]) => names.find((n) => 
 async function Setup({ params }: Pick<PageProps<"/p/[project]/setup">, "params">) {
   const { project } = await params;
   const s = await api.getSetup(project);
-  if (!s) notFound();
+  if (!s) return <ProjectNotFound />;
   const active = s.keys.filter((k) => !k.revoked_at);
   const agentKey = active.find((k) => k.role === "agent");
   const toolKey = active.find((k) => k.role === "tool");
