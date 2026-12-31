@@ -105,6 +105,18 @@ Nothing is chosen. **Verify current free-tier limits before Round 3; they change
 | web | Node host (for example Vercel, Netlify, or the same container host) | Next.js 16 support, server-side rendering, environment variables |
 | Postgres | Managed Postgres free tier (for example Neon, Supabase, Render) | Storage cap, connection limit, inactivity pause, backup availability, `SKIP LOCKED` support (standard Postgres) |
 
+Checked on 31 Dec 2026 on the providers' own pages (prices in US dollars, before tax):
+
+| Option | What the page says | Fit |
+|---|---|---|
+| One small virtual machine, running the existing Compose stack behind a TLS proxy | Price depends on the provider; not compared here | **Proposed.** The worker and database stay on, and it is the setup CI already tests. We look after updates and backups |
+| [Railway Hobby](https://docs.railway.com/pricing/plans) | $5 a month, including $5 of usage; then $10 per GB of memory and $20 per vCPU a month | Works without managing a server. At $10 per GB, memory decides the cost: measure the stack first |
+| [Fly.io](https://fly.io/pricing) | Free plan with $5 of usage a month once a card is added; smallest machine (256 MB) $2.19 a month; Basic managed Postgres $38, with a smaller Developer database payable from the $5 | Possible; the smallest machine may be too small for the API |
+| [Render free](https://render.com/docs/free) | Web services stop after 15 minutes without traffic and take about a minute to start; the free database expires after 30 days | Not suitable free: the demo would stall, then lose its database |
+| [Neon free](https://neon.com/docs/introduction/plans) (database only) | 100 compute hours a month, or 400 hours at the smallest size; sleeps after 5 idle minutes | Not suitable free: the worker polls every second (`worker_poll_interval_ms`), so the database never sleeps and the hours run out after about 16 days |
+
+The dashboard can stay on Vercel, where the sample-data demo runs, or run in the same stack.
+
 Risk: **free instances sleep** after inactivity. A sleeping api drops no data (SDKs queue and retry within limits) but the first request can take many seconds, which can break a live demo and make the SDK exporter back off. Mitigations: warm the services before the demo, run the demo suite against a local compose as fallback, keep a recorded walkthrough, and note that a sleeping worker delays settlement (runs stay `running`). Hosted demo retention: 14 days, synthetic data only.
 
 ## 8. CI/CD outline (GitHub Actions)
