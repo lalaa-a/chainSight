@@ -454,7 +454,7 @@ The suggested set is a recommendation for a human; nothing is applied (observe-o
 | State | Rendering |
 |---|---|
 | Loading | Matrix and cards skeleton |
-| Empty | "No agent activity in the last 7 days" (or "30 days", per window) + link to Setup |
+| Empty | "No agent activity in the last 7 days" (or "30 days", per window) + a note that runs are counted about 2 minutes after they settle + link to Setup |
 | No results | A window with `agents = []` uses the empty state |
 | Error | Shared |
 | Running | n/a (aggregates; a note "Includes runs up to <generated_at>") |
