@@ -120,7 +120,7 @@ Built: `sdk/python/bench/overhead.py`. One call is `cs.step` + `cs.http_client` 
 
 Both pass the < 1 ms p95 target. Open items:
 - The rare maxima of tens of milliseconds are not explained yet. The likely causes are garbage collection and the exporter thread holding the GIL.
-- With ingest accepting, the agent exporter still dropped about 9% of its events. The loop makes roughly 6,000 events a second, far above a real agent's rate, but the exporter's throughput ceiling should be measured before the pilot.
+- With ingest accepting, the agent exporter dropped about 9% of its events. The cause is the loop, not the exporter's own cost (about 23 µs of CPU per event): the loop never waits, so the exporter thread is starved of the GIL. `sdk/python/bench/throughput.py` lets each call wait, as a network call does. On 2026-12-31, on the same laptop, 4 to 32 threads waiting 1 to 20 ms per call made 2,900 to 4,200 agent events a second; none were dropped and the queue never passed about 240 of its 10,000 places. With no wait (about 6,000 a second) the queue fills and some runs drop events. So a process that computes for seconds without waiting, at thousands of events a second, can still lose events, and reports them as a gap. The ingest here is in memory: a slow ingest is not covered.
 
 These are figures from one developer laptop, not a controlled machine.
 
