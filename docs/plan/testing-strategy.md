@@ -142,7 +142,7 @@ Covers the proposal's Round 2 exercise and the Round 3 comparison. **Proposed** 
 | Analysis | Per-condition median time and accuracy, paired comparison; report sample size, exclusions and threats (learning effect, task difficulty, our own tool familiarity) |
 | Incident interviews (Round 2) | One recent incident per developer: how they traced it, how long it took; kept separate from the timed exercise |
 
-No results are asserted in this repository until sessions are run.
+The facilitator's pack (consent form, session order, script, answer key, results sheet) is a draft in [usability-study.md](../research/usability-study.md). No results are asserted in this repository until sessions are run.
 
 ## 8. CI pipeline
 

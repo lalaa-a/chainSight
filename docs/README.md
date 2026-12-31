@@ -60,6 +60,12 @@ Start with the [product vision](product/vision.md), then the [architecture overv
 | [testing-strategy.md](plan/testing-strategy.md) | Test levels, how the proposal's success measures are measured, CI gates |
 | [risk-register.md](plan/risk-register.md) | Risks with likelihood, impact and mitigation; pre-agreed cuts |
 
+## Research
+
+| Document | What it covers |
+|---|---|
+| [usability-study.md](research/usability-study.md) | Draft pack for running the usability study: consent, order, script, answer key, results sheet |
+
 ## Conventions
 
 - **Proposed** marks a choice made in these documents that the team has not yet confirmed.
